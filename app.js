@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v26-modos-pergunta-1';
+const CABO_ASSET_VERSION = 'v27-arena-cartoon-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -581,7 +581,7 @@ const els = {
   blueStreak: $('blueStreak'), redStreak: $('redStreak'),
   roundLabel: $('roundLabel'), goldenBadge: $('goldenBadge'),
   timerBar: $('timerBar'), timerLabel: $('timerLabel'),
-  rope: $('rope'), roundResult: $('roundResult'),
+  arena: $('arena'), rope: $('rope'), roundResult: $('roundResult'),
   sharedQuestion: $('sharedQuestion'), explanationPair: $('explanationPair'),
   explanationBox: $('explanationBox'), explanationTitle: $('explanationTitle'),
   explanationText: $('explanationText'), nextBtn: $('nextBtn'),
@@ -4944,6 +4944,7 @@ function resetMatch() {
   els.pauseBtn.textContent = 'Pausar';
   updateScoreboard();
   updateRope();
+  setArenaMoment('idle');
 }
 
 function updateScoreboard() {
@@ -4972,10 +4973,50 @@ function updateScoreboard() {
   els.redStreak.textContent = state.streaks.red >= 2 ? 'Sequência: ' + state.streaks.red : '';
 }
 
+/* ---- arena visual (v27): só apresentação, nenhuma regra ----
+   A posição real da corda (state.rope) é a fonte única: dela saem
+   o deslocamento de corda/lenço/equipes (--rope-x), o empate, a
+   liderança e a proximidade da vitória. Os estados (espera, tração,
+   perda de terreno, tropeço, fim) só trocam expressões/animações. */
+function arenaStateFor(rope, limit) {
+  const clamped = Math.max(-limit, Math.min(limit, rope));
+  return {
+    rope: clamped,
+    offsetPercent: clamped * 1.25,
+    tie: clamped === 0,
+    nearWin: Math.abs(clamped) >= limit - 2,
+    leader: clamped < 0 ? 'blue' : clamped > 0 ? 'red' : null
+  };
+}
+
+let arenaMomentTimer = null;
+function setArenaMoment(moment, side) {
+  if (!els.arena) return;
+  if (arenaMomentTimer) clearTimeout(arenaMomentTimer);
+  arenaMomentTimer = null;
+  els.arena.dataset.state = moment;
+  if (side) els.arena.dataset.side = side;
+  else delete els.arena.dataset.side;
+  if (moment !== 'idle' && moment !== 'final') {
+    arenaMomentTimer = setTimeout(() => {
+      arenaMomentTimer = null;
+      if (state.paused) { setArenaMoment(moment, side); return; }
+      els.arena.dataset.state = 'idle';
+      delete els.arena.dataset.side;
+    }, 980);
+  }
+}
+
 function updateRope() {
-  els.rope.style.transform = 'translate(calc(-50% + ' + (state.rope * 4) + '%), 0)';
-  // a arena lê --pull para inclinar os times conforme quem está puxando
-  els.rope.style.setProperty('--pull', String(state.rope));
+  const view = arenaStateFor(state.rope, ROPE_LIMIT);
+  els.rope.style.setProperty('--rope-x', view.offsetPercent + '%');
+  els.rope.style.setProperty('--pull', String(view.rope));
+  if (els.arena) {
+    els.arena.dataset.tie = String(view.tie);
+    els.arena.dataset.nearWin = String(view.nearWin);
+    if (view.leader) els.arena.dataset.leader = view.leader;
+    else delete els.arena.dataset.leader;
+  }
 }
 
 /* ---------------- ajuste automático de texto (auto-fit) ----------------
@@ -5091,6 +5132,7 @@ if (document.fonts && document.fonts.ready) {
 }
 
 function renderRound() {
+  setArenaMoment('idle');
   const round = currentRound();
   state.roundOver = false;
   state.wrongBySide = { blue: new Set(), red: new Set() };
@@ -5223,6 +5265,7 @@ function answer(side, optionIndex, btn) {
     state.rope = Math.max(-ROPE_LIMIT, Math.min(ROPE_LIMIT, state.rope));
     playSound(golden || streakBonus ? 'golden' : 'correct');
     updateRope();
+    setArenaMoment('pull', side);
     updateScoreboard();
 
     let msg = state.teamNames[side] + ' acertou e puxou a corda' + (golden ? ' em dobro' : '') + '!';
@@ -5237,6 +5280,7 @@ function answer(side, optionIndex, btn) {
     const { options } = panelEls(side);
     options.querySelectorAll('.option-btn').forEach((b) => { b.disabled = true; });
     playSound('wrong');
+    setArenaMoment('stumble', side);
     updateScoreboard();
     els.roundResult.textContent = state.teamNames[side] + ' errou e ficou travado por 3 segundos. O outro time continua!';
     tickLocks();
@@ -5257,6 +5301,7 @@ function revealCorrect() {
 
 function finishRound(winner, reason, message) {
   if (state.roundOver) return;
+  if (!winner) setArenaMoment('idle');
   state.roundOver = true;
   state.results[state.index] = { winner, reason };
   if (!winner) { state.streaks.blue = 0; state.streaks.red = 0; }
@@ -5391,6 +5436,7 @@ function endGame() {
   if (lessonParts.length) detail += ' ' + lessonParts.join(' · ') + '.';
   els.finalDetail.textContent = detail;
 
+  setArenaMoment('final', winner || undefined);
   renderReview();
   showScreen('end');
   if (winner) {

@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="pt-BR" data-asset-version="v26-modos-pergunta-1">
+<html lang="pt-BR" data-asset-version="v27-arena-cartoon-1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e o conteúdo principal e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
   <meta name="theme-color" content="#101c42">
   <title>Cabo de Guerra das Palavras</title>
-  <link rel="manifest" href="manifest.webmanifest?v=v26-modos-pergunta-1">
-  <link rel="icon" href="icon.svg?v=v26-modos-pergunta-1" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg?v=v26-modos-pergunta-1">
-  <link rel="stylesheet" href="styles.css?v=v26-modos-pergunta-1">
+  <link rel="manifest" href="manifest.webmanifest?v=v27-arena-cartoon-1">
+  <link rel="icon" href="icon.svg?v=v27-arena-cartoon-1" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg?v=v27-arena-cartoon-1">
+  <link rel="stylesheet" href="styles.css?v=v27-arena-cartoon-1">
   <script>
     /* Autocorreção de mistura de versões: se um service worker antigo
        entregar CSS de outra versão para este HTML (fundo claro com
        arena nova), limpa os caches uma única vez e recarrega. Só
        online, para nunca destruir o app shell offline. */
     (function () {
-      var expected = 'v26-modos-pergunta-1';
+      var expected = 'v27-arena-cartoon-1';
       try {
         var loaded = getComputedStyle(document.documentElement)
           .getPropertyValue('--cabo-asset-version').trim();
@@ -523,45 +523,450 @@
         </div>
       </div>
 
-      <div class="arena" aria-hidden="true">
-        <svg class="arena-scene" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
+      <div id="arena" class="arena" data-state="idle" data-tie="true" data-near-win="false" aria-hidden="true">
+        <svg class="arena-scene" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMid slice" focusable="false">
           <defs>
             <linearGradient id="arenaSky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#1d3a7a"/>
+              <stop offset="0" stop-color="#274b96"/>
+              <stop offset="0.55" stop-color="#1b3570"/>
               <stop offset="1" stop-color="#14265a"/>
             </linearGradient>
             <linearGradient id="arenaGrass" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#37b24d"/>
+              <stop offset="0" stop-color="#3fae52"/>
               <stop offset="1" stop-color="#1e6b2e"/>
             </linearGradient>
+            <radialGradient id="arenaVignette" cx="0.5" cy="0.42" r="0.85">
+              <stop offset="0.62" stop-color="rgba(0,0,0,0)"/>
+              <stop offset="1" stop-color="rgba(4,10,34,0.42)"/>
+            </radialGradient>
           </defs>
-          <rect width="100" height="100" fill="url(#arenaSky)"/>
-          <rect y="70" width="100" height="30" fill="url(#arenaGrass)"/>
-          <g fill="#ffffff" opacity="0.08">
-            <polygon points="4,70 16,70 12,100 0,100"/>
-            <polygon points="30,70 42,70 38,100 26,100"/>
-            <polygon points="56,70 68,70 64,100 52,100"/>
-            <polygon points="82,70 94,70 90,100 78,100"/>
+          <rect width="1200" height="300" fill="url(#arenaSky)"/>
+          <g fill="#ffffff" opacity="0.16">
+            <ellipse cx="180" cy="34" rx="74" ry="15"/>
+            <ellipse cx="228" cy="26" rx="48" ry="12"/>
+            <ellipse cx="980" cy="30" rx="84" ry="15"/>
+            <ellipse cx="1034" cy="22" rx="50" ry="11"/>
+            <ellipse cx="600" cy="20" rx="60" ry="11"/>
           </g>
-          <line x1="50" y1="58" x2="50" y2="100" stroke="#ffffff" stroke-width="0.7" stroke-dasharray="4 3.4" opacity="0.9"/>
+          <rect x="0" y="58" width="1200" height="104" fill="#101f47"/>
+          <rect x="0" y="58" width="1200" height="10" fill="#2c4a8f"/>
+          <g class="crowd" opacity="0.82"><circle cx="26" cy="86" r="9" fill="#5b74b8"/><path d="M16 106 q10 -13 20 0z" fill="#5b74b8"/><circle cx="61" cy="86" r="9" fill="#7d8fc4"/><path d="M51 106 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="96" cy="86" r="9" fill="#a86a72"/><path d="M86 106 q10 -13 20 0z" fill="#a86a72"/><circle cx="131" cy="86" r="9" fill="#6f9a8d"/><path d="M121 106 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="166" cy="86" r="9" fill="#8d7fb8"/><path d="M156 106 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="201" cy="86" r="9" fill="#b89a6a"/><path d="M191 106 q10 -13 20 0z" fill="#b89a6a"/><circle cx="236" cy="86" r="9" fill="#5b74b8"/><path d="M226 106 q10 -13 20 0z" fill="#5b74b8"/><circle cx="271" cy="86" r="9" fill="#7d8fc4"/><path d="M261 106 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="306" cy="86" r="9" fill="#a86a72"/><path d="M296 106 q10 -13 20 0z" fill="#a86a72"/><circle cx="341" cy="86" r="9" fill="#6f9a8d"/><path d="M331 106 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="376" cy="86" r="9" fill="#8d7fb8"/><path d="M366 106 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="411" cy="86" r="9" fill="#b89a6a"/><path d="M401 106 q10 -13 20 0z" fill="#b89a6a"/><circle cx="446" cy="86" r="9" fill="#5b74b8"/><path d="M436 106 q10 -13 20 0z" fill="#5b74b8"/><circle cx="481" cy="86" r="9" fill="#7d8fc4"/><path d="M471 106 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="516" cy="86" r="9" fill="#a86a72"/><path d="M506 106 q10 -13 20 0z" fill="#a86a72"/><circle cx="551" cy="86" r="9" fill="#6f9a8d"/><path d="M541 106 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="586" cy="86" r="9" fill="#8d7fb8"/><path d="M576 106 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="621" cy="86" r="9" fill="#b89a6a"/><path d="M611 106 q10 -13 20 0z" fill="#b89a6a"/><circle cx="656" cy="86" r="9" fill="#5b74b8"/><path d="M646 106 q10 -13 20 0z" fill="#5b74b8"/><circle cx="691" cy="86" r="9" fill="#7d8fc4"/><path d="M681 106 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="726" cy="86" r="9" fill="#a86a72"/><path d="M716 106 q10 -13 20 0z" fill="#a86a72"/><circle cx="761" cy="86" r="9" fill="#6f9a8d"/><path d="M751 106 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="796" cy="86" r="9" fill="#8d7fb8"/><path d="M786 106 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="831" cy="86" r="9" fill="#b89a6a"/><path d="M821 106 q10 -13 20 0z" fill="#b89a6a"/><circle cx="866" cy="86" r="9" fill="#5b74b8"/><path d="M856 106 q10 -13 20 0z" fill="#5b74b8"/><circle cx="901" cy="86" r="9" fill="#7d8fc4"/><path d="M891 106 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="936" cy="86" r="9" fill="#a86a72"/><path d="M926 106 q10 -13 20 0z" fill="#a86a72"/><circle cx="971" cy="86" r="9" fill="#6f9a8d"/><path d="M961 106 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="1006" cy="86" r="9" fill="#8d7fb8"/><path d="M996 106 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="1041" cy="86" r="9" fill="#b89a6a"/><path d="M1031 106 q10 -13 20 0z" fill="#b89a6a"/><circle cx="1076" cy="86" r="9" fill="#5b74b8"/><path d="M1066 106 q10 -13 20 0z" fill="#5b74b8"/><circle cx="1111" cy="86" r="9" fill="#7d8fc4"/><path d="M1101 106 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="1146" cy="86" r="9" fill="#a86a72"/><path d="M1136 106 q10 -13 20 0z" fill="#a86a72"/><circle cx="1181" cy="86" r="9" fill="#6f9a8d"/><path d="M1171 106 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="42" cy="108" r="9" fill="#a86a72"/><path d="M32 128 q10 -13 20 0z" fill="#a86a72"/><circle cx="77" cy="108" r="9" fill="#6f9a8d"/><path d="M67 128 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="112" cy="108" r="9" fill="#8d7fb8"/><path d="M102 128 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="147" cy="108" r="9" fill="#b89a6a"/><path d="M137 128 q10 -13 20 0z" fill="#b89a6a"/><circle cx="182" cy="108" r="9" fill="#5b74b8"/><path d="M172 128 q10 -13 20 0z" fill="#5b74b8"/><circle cx="217" cy="108" r="9" fill="#7d8fc4"/><path d="M207 128 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="252" cy="108" r="9" fill="#a86a72"/><path d="M242 128 q10 -13 20 0z" fill="#a86a72"/><circle cx="287" cy="108" r="9" fill="#6f9a8d"/><path d="M277 128 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="322" cy="108" r="9" fill="#8d7fb8"/><path d="M312 128 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="357" cy="108" r="9" fill="#b89a6a"/><path d="M347 128 q10 -13 20 0z" fill="#b89a6a"/><circle cx="392" cy="108" r="9" fill="#5b74b8"/><path d="M382 128 q10 -13 20 0z" fill="#5b74b8"/><circle cx="427" cy="108" r="9" fill="#7d8fc4"/><path d="M417 128 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="462" cy="108" r="9" fill="#a86a72"/><path d="M452 128 q10 -13 20 0z" fill="#a86a72"/><circle cx="497" cy="108" r="9" fill="#6f9a8d"/><path d="M487 128 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="532" cy="108" r="9" fill="#8d7fb8"/><path d="M522 128 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="567" cy="108" r="9" fill="#b89a6a"/><path d="M557 128 q10 -13 20 0z" fill="#b89a6a"/><circle cx="602" cy="108" r="9" fill="#5b74b8"/><path d="M592 128 q10 -13 20 0z" fill="#5b74b8"/><circle cx="637" cy="108" r="9" fill="#7d8fc4"/><path d="M627 128 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="672" cy="108" r="9" fill="#a86a72"/><path d="M662 128 q10 -13 20 0z" fill="#a86a72"/><circle cx="707" cy="108" r="9" fill="#6f9a8d"/><path d="M697 128 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="742" cy="108" r="9" fill="#8d7fb8"/><path d="M732 128 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="777" cy="108" r="9" fill="#b89a6a"/><path d="M767 128 q10 -13 20 0z" fill="#b89a6a"/><circle cx="812" cy="108" r="9" fill="#5b74b8"/><path d="M802 128 q10 -13 20 0z" fill="#5b74b8"/><circle cx="847" cy="108" r="9" fill="#7d8fc4"/><path d="M837 128 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="882" cy="108" r="9" fill="#a86a72"/><path d="M872 128 q10 -13 20 0z" fill="#a86a72"/><circle cx="917" cy="108" r="9" fill="#6f9a8d"/><path d="M907 128 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="952" cy="108" r="9" fill="#8d7fb8"/><path d="M942 128 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="987" cy="108" r="9" fill="#b89a6a"/><path d="M977 128 q10 -13 20 0z" fill="#b89a6a"/><circle cx="1022" cy="108" r="9" fill="#5b74b8"/><path d="M1012 128 q10 -13 20 0z" fill="#5b74b8"/><circle cx="1057" cy="108" r="9" fill="#7d8fc4"/><path d="M1047 128 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="1092" cy="108" r="9" fill="#a86a72"/><path d="M1082 128 q10 -13 20 0z" fill="#a86a72"/><circle cx="1127" cy="108" r="9" fill="#6f9a8d"/><path d="M1117 128 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="1162" cy="108" r="9" fill="#8d7fb8"/><path d="M1152 128 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="1197" cy="108" r="9" fill="#b89a6a"/><path d="M1187 128 q10 -13 20 0z" fill="#b89a6a"/><circle cx="26" cy="130" r="9" fill="#8d7fb8"/><path d="M16 150 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="61" cy="130" r="9" fill="#b89a6a"/><path d="M51 150 q10 -13 20 0z" fill="#b89a6a"/><circle cx="96" cy="130" r="9" fill="#5b74b8"/><path d="M86 150 q10 -13 20 0z" fill="#5b74b8"/><circle cx="131" cy="130" r="9" fill="#7d8fc4"/><path d="M121 150 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="166" cy="130" r="9" fill="#a86a72"/><path d="M156 150 q10 -13 20 0z" fill="#a86a72"/><circle cx="201" cy="130" r="9" fill="#6f9a8d"/><path d="M191 150 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="236" cy="130" r="9" fill="#8d7fb8"/><path d="M226 150 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="271" cy="130" r="9" fill="#b89a6a"/><path d="M261 150 q10 -13 20 0z" fill="#b89a6a"/><circle cx="306" cy="130" r="9" fill="#5b74b8"/><path d="M296 150 q10 -13 20 0z" fill="#5b74b8"/><circle cx="341" cy="130" r="9" fill="#7d8fc4"/><path d="M331 150 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="376" cy="130" r="9" fill="#a86a72"/><path d="M366 150 q10 -13 20 0z" fill="#a86a72"/><circle cx="411" cy="130" r="9" fill="#6f9a8d"/><path d="M401 150 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="446" cy="130" r="9" fill="#8d7fb8"/><path d="M436 150 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="481" cy="130" r="9" fill="#b89a6a"/><path d="M471 150 q10 -13 20 0z" fill="#b89a6a"/><circle cx="516" cy="130" r="9" fill="#5b74b8"/><path d="M506 150 q10 -13 20 0z" fill="#5b74b8"/><circle cx="551" cy="130" r="9" fill="#7d8fc4"/><path d="M541 150 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="586" cy="130" r="9" fill="#a86a72"/><path d="M576 150 q10 -13 20 0z" fill="#a86a72"/><circle cx="621" cy="130" r="9" fill="#6f9a8d"/><path d="M611 150 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="656" cy="130" r="9" fill="#8d7fb8"/><path d="M646 150 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="691" cy="130" r="9" fill="#b89a6a"/><path d="M681 150 q10 -13 20 0z" fill="#b89a6a"/><circle cx="726" cy="130" r="9" fill="#5b74b8"/><path d="M716 150 q10 -13 20 0z" fill="#5b74b8"/><circle cx="761" cy="130" r="9" fill="#7d8fc4"/><path d="M751 150 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="796" cy="130" r="9" fill="#a86a72"/><path d="M786 150 q10 -13 20 0z" fill="#a86a72"/><circle cx="831" cy="130" r="9" fill="#6f9a8d"/><path d="M821 150 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="866" cy="130" r="9" fill="#8d7fb8"/><path d="M856 150 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="901" cy="130" r="9" fill="#b89a6a"/><path d="M891 150 q10 -13 20 0z" fill="#b89a6a"/><circle cx="936" cy="130" r="9" fill="#5b74b8"/><path d="M926 150 q10 -13 20 0z" fill="#5b74b8"/><circle cx="971" cy="130" r="9" fill="#7d8fc4"/><path d="M961 150 q10 -13 20 0z" fill="#7d8fc4"/><circle cx="1006" cy="130" r="9" fill="#a86a72"/><path d="M996 150 q10 -13 20 0z" fill="#a86a72"/><circle cx="1041" cy="130" r="9" fill="#6f9a8d"/><path d="M1031 150 q10 -13 20 0z" fill="#6f9a8d"/><circle cx="1076" cy="130" r="9" fill="#8d7fb8"/><path d="M1066 150 q10 -13 20 0z" fill="#8d7fb8"/><circle cx="1111" cy="130" r="9" fill="#b89a6a"/><path d="M1101 150 q10 -13 20 0z" fill="#b89a6a"/><circle cx="1146" cy="130" r="9" fill="#5b74b8"/><path d="M1136 150 q10 -13 20 0z" fill="#5b74b8"/><circle cx="1181" cy="130" r="9" fill="#7d8fc4"/><path d="M1171 150 q10 -13 20 0z" fill="#7d8fc4"/></g>
+          <rect x="0" y="152" width="1200" height="12" fill="#0c1838"/>
+          <g opacity="0.9">
+            <rect x="0" y="164" width="300" height="26" fill="#1d6fe0"/>
+            <rect x="900" y="164" width="300" height="26" fill="#d92b2b"/>
+            <rect x="300" y="164" width="600" height="26" fill="#16265c"/>
+          </g>
+          <rect y="190" width="1200" height="110" fill="url(#arenaGrass)"/>
+          <g fill="#ffffff" opacity="0.10">
+            <polygon points="60,190 190,190 150,300 0,300"/>
+            <polygon points="320,190 450,190 420,300 270,300"/>
+            <polygon points="580,190 710,190 690,300 540,300"/>
+            <polygon points="840,190 970,190 960,300 810,300"/>
+            <polygon points="1080,190 1200,190 1200,300 1080,300"/>
+          </g>
+          <g stroke="#ffffff" stroke-linecap="round">
+            <line x1="600" y1="196" x2="600" y2="300" stroke-width="5" stroke-dasharray="13 10" opacity="0.95"/>
+            <line x1="510" y1="252" x2="510" y2="282" stroke-width="5" opacity="0.75"/>
+            <line x1="690" y1="252" x2="690" y2="282" stroke-width="5" opacity="0.75"/>
+            <line x1="420" y1="240" x2="420" y2="282" stroke-width="6" opacity="0.9"/>
+            <line x1="780" y1="240" x2="780" y2="282" stroke-width="6" opacity="0.9"/>
+            <line x1="330" y1="258" x2="330" y2="282" stroke-width="4" opacity="0.55"/>
+            <line x1="870" y1="258" x2="870" y2="282" stroke-width="4" opacity="0.55"/>
+          </g>
+          <g>
+            <line x1="420" y1="196" x2="420" y2="244" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+            <polygon points="420,196 466,208 420,222" fill="#2f7bff"/>
+            <line x1="780" y1="196" x2="780" y2="244" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+            <polygon points="780,196 734,208 780,222" fill="#f04438"/>
+          </g>
+          <rect width="1200" height="300" fill="url(#arenaVignette)"/>
         </svg>
         <div id="rope" class="rope">
-          <svg class="rope-scene" viewBox="-8 -6 776 124" preserveAspectRatio="xMidYMid meet" focusable="false">
-            <line x1="70" y1="56" x2="690" y2="56" stroke="#c79a5b" stroke-width="8" stroke-linecap="round"/>
-            <line x1="70" y1="56" x2="690" y2="56" stroke="#9c6f33" stroke-width="8" stroke-linecap="round" stroke-dasharray="13 11"/>
-            <g class="tug-team tug-team-blue rope-team-blue">
-              <use href="#tugPlayer" x="8" width="120" height="112" style="--shirt:#2f7bff;--skin:#f6c79b"/>
-              <use href="#tugPlayer" x="104" width="120" height="112" style="--shirt:#1d6fe0;--skin:#c68642"/>
-              <use href="#tugPlayer" x="200" width="120" height="112" style="--shirt:#4d94ff;--skin:#8d5524"/>
-            </g>
-            <g class="tug-team tug-team-red rope-team-red">
-              <g transform="translate(752 0) scale(-1 1)"><use href="#tugPlayer" width="120" height="112" style="--shirt:#f04438;--skin:#f6c79b"/></g>
-              <g transform="translate(656 0) scale(-1 1)"><use href="#tugPlayer" width="120" height="112" style="--shirt:#d92b2b;--skin:#c68642"/></g>
-              <g transform="translate(560 0) scale(-1 1)"><use href="#tugPlayer" width="120" height="112" style="--shirt:#ff6b5e;--skin:#8d5524"/></g>
-            </g>
-            <path d="M364 56 h32 l-16 27 z" fill="#f5b301"/>
-            <circle cx="380" cy="56" r="7" fill="#f5b301" stroke="#fff3c4" stroke-width="2.6"/>
-          </svg>
+          <div class="rope-line"></div>
+          <div class="rope-scarf"></div>
+          <div class="tug-team tug-team-blue">
+      <svg class="player" style="--d:0.0s;--ph:92%" viewBox="0 0 170 210" focusable="false" aria-hidden="true">
+        <ellipse class="player-shadow" cx="82" cy="199" rx="54" ry="9" fill="rgba(6,40,18,0.35)"/>
+        <circle class="dust dust-a" cx="30" cy="193" r="7" fill="#e8dcc0"/>
+        <circle class="dust dust-b" cx="128" cy="195" r="5" fill="#e8dcc0"/>
+        <g class="p-leg p-leg-back">
+          <path d="M78 126 L54 156 L40 188" fill="none" stroke="#1d3a7a" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="33" cy="194" rx="17" ry="7.5" fill="#ffffff"/>
+          <path d="M17 197 h34" stroke="#2f7bff" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="p-leg p-leg-front">
+          <path d="M94 126 L114 154 L128 186" fill="none" stroke="#1d3a7a" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="136" cy="192" rx="17" ry="7.5" fill="#ffffff"/>
+          <path d="M120 195 h34" stroke="#2f7bff" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="p-torso">
+          <path d="M56 70 q22 -10 40 2 l6 58 q-24 10 -44 0 z" fill="#2f7bff"/>
+          <path d="M56 92 q24 8 45 0 l1 12 q-23 8 -45 0z" fill="#ffffff" opacity="0.9"/>
+          <text class="player-number" x="79" y="124" text-anchor="middle" font-size="21" font-weight="900" fill="#ffffff">7</text>
+          <path d="M58 128 h46 l-3 22 h-40z" fill="#1d3a7a"/>
+        </g>
+        <g class="p-arms">
+          <path d="M84 88 L118 94 L143 94" fill="none" stroke="#f6c79b" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M88 106 L122 110 L149 108" fill="none" stroke="#f6c79b" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="86" cy="89" r="11" fill="#2f7bff"/>
+          <circle cx="90" cy="107" r="11" fill="#2f7bff"/>
+          <circle class="hand" cx="145" cy="94" r="9.5" fill="#f6c79b" stroke="rgba(0,0,0,0.18)" stroke-width="2"/>
+          <circle class="hand" cx="151" cy="108" r="9.5" fill="#f6c79b" stroke="rgba(0,0,0,0.18)" stroke-width="2"/>
+        </g>
+        <g class="p-head">
+          <rect x="50" y="72" width="17" height="16" rx="6" fill="#f6c79b"/>
+          <circle cx="58" cy="50" r="31" fill="#f6c79b"/>
+          <circle cx="29" cy="54" r="7.5" fill="#f6c79b"/>
+          <path d="M27 46 a31 31 0 0 1 62 0 z" fill="#2f7bff"/><rect x="76" y="38" width="30" height="9" rx="4.5" fill="#2f7bff"/><circle cx="58" cy="17" r="5" fill="#ffffff" opacity="0.85"/>
+          
+          <g class="face face-calm">
+            <path d="M63 39 q8 -3 16 -1" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="72" cy="50" r="3.4" fill="#17233b"/>
+            <path d="M66 64 q7 5 14 1" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <ellipse cx="82" cy="60" rx="6" ry="4" fill="#ff9d8a" opacity="0.55"/>
+          </g>
+          <g class="face face-effort">
+            <path d="M62 37 L81 45" stroke="#17233b" stroke-width="4" stroke-linecap="round"/>
+            <path d="M65 51 q7 -4 14 0" fill="none" stroke="#17233b" stroke-width="3.4" stroke-linecap="round"/>
+            <rect x="64" y="59" width="19" height="10" rx="3" fill="#ffffff" stroke="#17233b" stroke-width="2.4"/>
+            <path d="M70 59 v10 M77 59 v10" stroke="#17233b" stroke-width="1.6"/>
+          </g>
+          <g class="face face-surprise">
+            <path d="M63 36 q8 -5 16 -2" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="72" cy="50" r="6.5" fill="#ffffff"/><circle cx="73" cy="50" r="3" fill="#17233b"/>
+            <ellipse cx="73" cy="66" rx="5.5" ry="7.5" fill="#7a2d1d"/>
+          </g>
+          <g class="face face-happy">
+            <path d="M64 50 q8 -8 16 0" fill="none" stroke="#17233b" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M63 60 q10 13 20 0 z" fill="#7a2d1d"/>
+            <path d="M68 67 q5 4 10 0" fill="#ff8a7a"/>
+            <ellipse cx="84" cy="58" rx="6" ry="4" fill="#ff9d8a" opacity="0.6"/>
+          </g>
+          <g class="sweat">
+            <path d="M94 30 q7 11 0 16 q-7 -5 0 -16z" fill="#9fdcff"/>
+            <path d="M104 48 q6 9 0 13 q-6 -4 0 -13z" fill="#9fdcff"/>
+          </g>
+        </g>
+      </svg>
+      <svg class="player" style="--d:0.5s;--ph:97%" viewBox="0 0 170 210" focusable="false" aria-hidden="true">
+        <ellipse class="player-shadow" cx="82" cy="199" rx="54" ry="9" fill="rgba(6,40,18,0.35)"/>
+        <circle class="dust dust-a" cx="30" cy="193" r="7" fill="#e8dcc0"/>
+        <circle class="dust dust-b" cx="128" cy="195" r="5" fill="#e8dcc0"/>
+        <g class="p-leg p-leg-back">
+          <path d="M78 126 L54 156 L40 188" fill="none" stroke="#17305f" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="33" cy="194" rx="17" ry="7.5" fill="#ffffff"/>
+          <path d="M17 197 h34" stroke="#1d6fe0" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="p-leg p-leg-front">
+          <path d="M94 126 L114 154 L128 186" fill="none" stroke="#17305f" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="136" cy="192" rx="17" ry="7.5" fill="#ffffff"/>
+          <path d="M120 195 h34" stroke="#1d6fe0" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="p-torso">
+          <path d="M56 70 q22 -10 40 2 l6 58 q-24 10 -44 0 z" fill="#1d6fe0"/>
+          <path d="M56 92 q24 8 45 0 l1 12 q-23 8 -45 0z" fill="#ffffff" opacity="0.9"/>
+          <text class="player-number" x="79" y="124" text-anchor="middle" font-size="21" font-weight="900" fill="#ffffff">10</text>
+          <path d="M58 128 h46 l-3 22 h-40z" fill="#17305f"/>
+        </g>
+        <g class="p-arms">
+          <path d="M84 88 L118 94 L143 94" fill="none" stroke="#c68642" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M88 106 L122 110 L149 108" fill="none" stroke="#c68642" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="86" cy="89" r="11" fill="#1d6fe0"/>
+          <circle cx="90" cy="107" r="11" fill="#1d6fe0"/>
+          <circle class="hand" cx="145" cy="94" r="9.5" fill="#c68642" stroke="rgba(0,0,0,0.18)" stroke-width="2"/>
+          <circle class="hand" cx="151" cy="108" r="9.5" fill="#c68642" stroke="rgba(0,0,0,0.18)" stroke-width="2"/>
+        </g>
+        <g class="p-head">
+          <rect x="50" y="72" width="17" height="16" rx="6" fill="#c68642"/>
+          <circle cx="58" cy="50" r="31" fill="#c68642"/>
+          <circle cx="29" cy="54" r="7.5" fill="#c68642"/>
+          <path d="M30 34 q-16 26 -8 58 q3 10 13 8 q8 -30 4 -58 z" fill="#241611"/><path d="M27 48 a31 31 0 0 1 62 -4 q-14 -16 -32 -15 q-20 1 -30 19z" fill="#241611"/><circle cx="33" cy="34" r="6" fill="#ffd23f"/>
+          
+          <g class="face face-calm">
+            <path d="M63 39 q8 -3 16 -1" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="72" cy="50" r="3.4" fill="#17233b"/>
+            <path d="M66 64 q7 5 14 1" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <ellipse cx="82" cy="60" rx="6" ry="4" fill="#ff9d8a" opacity="0.55"/>
+          </g>
+          <g class="face face-effort">
+            <path d="M62 37 L81 45" stroke="#17233b" stroke-width="4" stroke-linecap="round"/>
+            <path d="M65 51 q7 -4 14 0" fill="none" stroke="#17233b" stroke-width="3.4" stroke-linecap="round"/>
+            <rect x="64" y="59" width="19" height="10" rx="3" fill="#ffffff" stroke="#17233b" stroke-width="2.4"/>
+            <path d="M70 59 v10 M77 59 v10" stroke="#17233b" stroke-width="1.6"/>
+          </g>
+          <g class="face face-surprise">
+            <path d="M63 36 q8 -5 16 -2" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="72" cy="50" r="6.5" fill="#ffffff"/><circle cx="73" cy="50" r="3" fill="#17233b"/>
+            <ellipse cx="73" cy="66" rx="5.5" ry="7.5" fill="#7a2d1d"/>
+          </g>
+          <g class="face face-happy">
+            <path d="M64 50 q8 -8 16 0" fill="none" stroke="#17233b" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M63 60 q10 13 20 0 z" fill="#7a2d1d"/>
+            <path d="M68 67 q5 4 10 0" fill="#ff8a7a"/>
+            <ellipse cx="84" cy="58" rx="6" ry="4" fill="#ff9d8a" opacity="0.6"/>
+          </g>
+          <g class="sweat">
+            <path d="M94 30 q7 11 0 16 q-7 -5 0 -16z" fill="#9fdcff"/>
+            <path d="M104 48 q6 9 0 13 q-6 -4 0 -13z" fill="#9fdcff"/>
+          </g>
+        </g>
+      </svg>
+      <svg class="player" style="--d:1.0s;--ph:100%" viewBox="0 0 170 210" focusable="false" aria-hidden="true">
+        <ellipse class="player-shadow" cx="82" cy="199" rx="54" ry="9" fill="rgba(6,40,18,0.35)"/>
+        <circle class="dust dust-a" cx="30" cy="193" r="7" fill="#e8dcc0"/>
+        <circle class="dust dust-b" cx="128" cy="195" r="5" fill="#e8dcc0"/>
+        <g class="p-leg p-leg-back">
+          <path d="M78 126 L54 156 L40 188" fill="none" stroke="#1d3a7a" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="33" cy="194" rx="17" ry="7.5" fill="#ffffff"/>
+          <path d="M17 197 h34" stroke="#4d94ff" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="p-leg p-leg-front">
+          <path d="M94 126 L114 154 L128 186" fill="none" stroke="#1d3a7a" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="136" cy="192" rx="17" ry="7.5" fill="#ffffff"/>
+          <path d="M120 195 h34" stroke="#4d94ff" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="p-torso">
+          <path d="M56 70 q22 -10 40 2 l6 58 q-24 10 -44 0 z" fill="#4d94ff"/>
+          <path d="M56 92 q24 8 45 0 l1 12 q-23 8 -45 0z" fill="#ffffff" opacity="0.9"/>
+          <text class="player-number" x="79" y="124" text-anchor="middle" font-size="21" font-weight="900" fill="#ffffff">4</text>
+          <path d="M58 128 h46 l-3 22 h-40z" fill="#1d3a7a"/>
+        </g>
+        <g class="p-arms">
+          <path d="M84 88 L118 94 L143 94" fill="none" stroke="#8d5524" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M88 106 L122 110 L149 108" fill="none" stroke="#8d5524" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="86" cy="89" r="11" fill="#4d94ff"/>
+          <circle cx="90" cy="107" r="11" fill="#4d94ff"/>
+          <circle class="hand" cx="145" cy="94" r="9.5" fill="#8d5524" stroke="rgba(0,0,0,0.18)" stroke-width="2"/>
+          <circle class="hand" cx="151" cy="108" r="9.5" fill="#8d5524" stroke="rgba(0,0,0,0.18)" stroke-width="2"/>
+        </g>
+        <g class="p-head">
+          <rect x="50" y="72" width="17" height="16" rx="6" fill="#8d5524"/>
+          <circle cx="58" cy="50" r="31" fill="#8d5524"/>
+          <circle cx="29" cy="54" r="7.5" fill="#8d5524"/>
+          <circle cx="34" cy="34" r="12" fill="#171310"/><circle cx="48" cy="24" r="14" fill="#171310"/><circle cx="64" cy="22" r="14" fill="#171310"/><circle cx="79" cy="30" r="12" fill="#171310"/><circle cx="86" cy="42" r="10" fill="#171310"/><circle cx="28" cy="46" r="10" fill="#171310"/>
+          
+          <g class="face face-calm">
+            <path d="M63 39 q8 -3 16 -1" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="72" cy="50" r="3.4" fill="#17233b"/>
+            <path d="M66 64 q7 5 14 1" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <ellipse cx="82" cy="60" rx="6" ry="4" fill="#ff9d8a" opacity="0.55"/>
+          </g>
+          <g class="face face-effort">
+            <path d="M62 37 L81 45" stroke="#17233b" stroke-width="4" stroke-linecap="round"/>
+            <path d="M65 51 q7 -4 14 0" fill="none" stroke="#17233b" stroke-width="3.4" stroke-linecap="round"/>
+            <rect x="64" y="59" width="19" height="10" rx="3" fill="#ffffff" stroke="#17233b" stroke-width="2.4"/>
+            <path d="M70 59 v10 M77 59 v10" stroke="#17233b" stroke-width="1.6"/>
+          </g>
+          <g class="face face-surprise">
+            <path d="M63 36 q8 -5 16 -2" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="72" cy="50" r="6.5" fill="#ffffff"/><circle cx="73" cy="50" r="3" fill="#17233b"/>
+            <ellipse cx="73" cy="66" rx="5.5" ry="7.5" fill="#7a2d1d"/>
+          </g>
+          <g class="face face-happy">
+            <path d="M64 50 q8 -8 16 0" fill="none" stroke="#17233b" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M63 60 q10 13 20 0 z" fill="#7a2d1d"/>
+            <path d="M68 67 q5 4 10 0" fill="#ff8a7a"/>
+            <ellipse cx="84" cy="58" rx="6" ry="4" fill="#ff9d8a" opacity="0.6"/>
+          </g><circle cx="72" cy="50" r="12" fill="none" stroke="#17233b" stroke-width="3"/><path d="M60 48 L36 44" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+          <g class="sweat">
+            <path d="M94 30 q7 11 0 16 q-7 -5 0 -16z" fill="#9fdcff"/>
+            <path d="M104 48 q6 9 0 13 q-6 -4 0 -13z" fill="#9fdcff"/>
+          </g>
+        </g>
+      </svg>
+          </div>
+          <div class="tug-team tug-team-red">
+      <svg class="player" style="--d:0.25s;--ph:100%" viewBox="0 0 170 210" focusable="false" aria-hidden="true"><g transform="translate(170 0) scale(-1 1)">
+        <ellipse class="player-shadow" cx="82" cy="199" rx="54" ry="9" fill="rgba(6,40,18,0.35)"/>
+        <circle class="dust dust-a" cx="30" cy="193" r="7" fill="#e8dcc0"/>
+        <circle class="dust dust-b" cx="128" cy="195" r="5" fill="#e8dcc0"/>
+        <g class="p-leg p-leg-back">
+          <path d="M78 126 L54 156 L40 188" fill="none" stroke="#5f1712" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="33" cy="194" rx="17" ry="7.5" fill="#ffffff"/>
+          <path d="M17 197 h34" stroke="#ff6b5e" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="p-leg p-leg-front">
+          <path d="M94 126 L114 154 L128 186" fill="none" stroke="#5f1712" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="136" cy="192" rx="17" ry="7.5" fill="#ffffff"/>
+          <path d="M120 195 h34" stroke="#ff6b5e" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="p-torso">
+          <path d="M56 70 q22 -10 40 2 l6 58 q-24 10 -44 0 z" fill="#ff6b5e"/>
+          <path d="M56 92 q24 8 45 0 l1 12 q-23 8 -45 0z" fill="#ffffff" opacity="0.9"/>
+          <text class="player-number" transform="translate(158 0) scale(-1 1)" x="79" y="124" text-anchor="middle" font-size="21" font-weight="900" fill="#ffffff">9</text>
+          <path d="M58 128 h46 l-3 22 h-40z" fill="#5f1712"/>
+        </g>
+        <g class="p-arms">
+          <path d="M84 88 L118 94 L143 94" fill="none" stroke="#6f4423" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M88 106 L122 110 L149 108" fill="none" stroke="#6f4423" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="86" cy="89" r="11" fill="#ff6b5e"/>
+          <circle cx="90" cy="107" r="11" fill="#ff6b5e"/>
+          <circle class="hand" cx="145" cy="94" r="9.5" fill="#6f4423" stroke="rgba(0,0,0,0.18)" stroke-width="2"/>
+          <circle class="hand" cx="151" cy="108" r="9.5" fill="#6f4423" stroke="rgba(0,0,0,0.18)" stroke-width="2"/>
+        </g>
+        <g class="p-head">
+          <rect x="50" y="72" width="17" height="16" rx="6" fill="#6f4423"/>
+          <circle cx="58" cy="50" r="31" fill="#6f4423"/>
+          <circle cx="29" cy="54" r="7.5" fill="#6f4423"/>
+          <path d="M27 48 a31 31 0 0 1 62 -4 q-14 -16 -32 -15 q-20 1 -30 19z" fill="#120d0b"/><path d="M28 40 q30 -14 60 -2 l-1 9 q-29 -11 -58 1z" fill="#ffd23f"/>
+          
+          <g class="face face-calm">
+            <path d="M63 39 q8 -3 16 -1" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="72" cy="50" r="3.4" fill="#17233b"/>
+            <path d="M66 64 q7 5 14 1" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <ellipse cx="82" cy="60" rx="6" ry="4" fill="#ff9d8a" opacity="0.55"/>
+          </g>
+          <g class="face face-effort">
+            <path d="M62 37 L81 45" stroke="#17233b" stroke-width="4" stroke-linecap="round"/>
+            <path d="M65 51 q7 -4 14 0" fill="none" stroke="#17233b" stroke-width="3.4" stroke-linecap="round"/>
+            <rect x="64" y="59" width="19" height="10" rx="3" fill="#ffffff" stroke="#17233b" stroke-width="2.4"/>
+            <path d="M70 59 v10 M77 59 v10" stroke="#17233b" stroke-width="1.6"/>
+          </g>
+          <g class="face face-surprise">
+            <path d="M63 36 q8 -5 16 -2" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="72" cy="50" r="6.5" fill="#ffffff"/><circle cx="73" cy="50" r="3" fill="#17233b"/>
+            <ellipse cx="73" cy="66" rx="5.5" ry="7.5" fill="#7a2d1d"/>
+          </g>
+          <g class="face face-happy">
+            <path d="M64 50 q8 -8 16 0" fill="none" stroke="#17233b" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M63 60 q10 13 20 0 z" fill="#7a2d1d"/>
+            <path d="M68 67 q5 4 10 0" fill="#ff8a7a"/>
+            <ellipse cx="84" cy="58" rx="6" ry="4" fill="#ff9d8a" opacity="0.6"/>
+          </g>
+          <g class="sweat">
+            <path d="M94 30 q7 11 0 16 q-7 -5 0 -16z" fill="#9fdcff"/>
+            <path d="M104 48 q6 9 0 13 q-6 -4 0 -13z" fill="#9fdcff"/>
+          </g>
+        </g></g>
+      </svg>
+      <svg class="player" style="--d:0.75s;--ph:96%" viewBox="0 0 170 210" focusable="false" aria-hidden="true"><g transform="translate(170 0) scale(-1 1)">
+        <ellipse class="player-shadow" cx="82" cy="199" rx="54" ry="9" fill="rgba(6,40,18,0.35)"/>
+        <circle class="dust dust-a" cx="30" cy="193" r="7" fill="#e8dcc0"/>
+        <circle class="dust dust-b" cx="128" cy="195" r="5" fill="#e8dcc0"/>
+        <g class="p-leg p-leg-back">
+          <path d="M78 126 L54 156 L40 188" fill="none" stroke="#4a120e" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="33" cy="194" rx="17" ry="7.5" fill="#ffffff"/>
+          <path d="M17 197 h34" stroke="#d92b2b" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="p-leg p-leg-front">
+          <path d="M94 126 L114 154 L128 186" fill="none" stroke="#4a120e" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="136" cy="192" rx="17" ry="7.5" fill="#ffffff"/>
+          <path d="M120 195 h34" stroke="#d92b2b" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="p-torso">
+          <path d="M56 70 q22 -10 40 2 l6 58 q-24 10 -44 0 z" fill="#d92b2b"/>
+          <path d="M56 92 q24 8 45 0 l1 12 q-23 8 -45 0z" fill="#ffffff" opacity="0.9"/>
+          <text class="player-number" transform="translate(158 0) scale(-1 1)" x="79" y="124" text-anchor="middle" font-size="21" font-weight="900" fill="#ffffff">5</text>
+          <path d="M58 128 h46 l-3 22 h-40z" fill="#4a120e"/>
+        </g>
+        <g class="p-arms">
+          <path d="M84 88 L118 94 L143 94" fill="none" stroke="#b07a4f" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M88 106 L122 110 L149 108" fill="none" stroke="#b07a4f" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="86" cy="89" r="11" fill="#d92b2b"/>
+          <circle cx="90" cy="107" r="11" fill="#d92b2b"/>
+          <circle class="hand" cx="145" cy="94" r="9.5" fill="#b07a4f" stroke="rgba(0,0,0,0.18)" stroke-width="2"/>
+          <circle class="hand" cx="151" cy="108" r="9.5" fill="#b07a4f" stroke="rgba(0,0,0,0.18)" stroke-width="2"/>
+        </g>
+        <g class="p-head">
+          <rect x="50" y="72" width="17" height="16" rx="6" fill="#b07a4f"/>
+          <circle cx="58" cy="50" r="31" fill="#b07a4f"/>
+          <circle cx="29" cy="54" r="7.5" fill="#b07a4f"/>
+          <path d="M28 44 L34 18 L46 34 L54 12 L64 32 L76 16 L82 36 L90 28 L88 46 q-30 -14 -60 -2z" fill="#2a1a10"/>
+          
+          <g class="face face-calm">
+            <path d="M63 39 q8 -3 16 -1" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="72" cy="50" r="3.4" fill="#17233b"/>
+            <path d="M66 64 q7 5 14 1" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <ellipse cx="82" cy="60" rx="6" ry="4" fill="#ff9d8a" opacity="0.55"/>
+          </g>
+          <g class="face face-effort">
+            <path d="M62 37 L81 45" stroke="#17233b" stroke-width="4" stroke-linecap="round"/>
+            <path d="M65 51 q7 -4 14 0" fill="none" stroke="#17233b" stroke-width="3.4" stroke-linecap="round"/>
+            <rect x="64" y="59" width="19" height="10" rx="3" fill="#ffffff" stroke="#17233b" stroke-width="2.4"/>
+            <path d="M70 59 v10 M77 59 v10" stroke="#17233b" stroke-width="1.6"/>
+          </g>
+          <g class="face face-surprise">
+            <path d="M63 36 q8 -5 16 -2" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="72" cy="50" r="6.5" fill="#ffffff"/><circle cx="73" cy="50" r="3" fill="#17233b"/>
+            <ellipse cx="73" cy="66" rx="5.5" ry="7.5" fill="#7a2d1d"/>
+          </g>
+          <g class="face face-happy">
+            <path d="M64 50 q8 -8 16 0" fill="none" stroke="#17233b" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M63 60 q10 13 20 0 z" fill="#7a2d1d"/>
+            <path d="M68 67 q5 4 10 0" fill="#ff8a7a"/>
+            <ellipse cx="84" cy="58" rx="6" ry="4" fill="#ff9d8a" opacity="0.6"/>
+          </g>
+          <g class="sweat">
+            <path d="M94 30 q7 11 0 16 q-7 -5 0 -16z" fill="#9fdcff"/>
+            <path d="M104 48 q6 9 0 13 q-6 -4 0 -13z" fill="#9fdcff"/>
+          </g>
+        </g></g>
+      </svg>
+      <svg class="player" style="--d:1.25s;--ph:91%" viewBox="0 0 170 210" focusable="false" aria-hidden="true"><g transform="translate(170 0) scale(-1 1)">
+        <ellipse class="player-shadow" cx="82" cy="199" rx="54" ry="9" fill="rgba(6,40,18,0.35)"/>
+        <circle class="dust dust-a" cx="30" cy="193" r="7" fill="#e8dcc0"/>
+        <circle class="dust dust-b" cx="128" cy="195" r="5" fill="#e8dcc0"/>
+        <g class="p-leg p-leg-back">
+          <path d="M78 126 L54 156 L40 188" fill="none" stroke="#5f1712" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="33" cy="194" rx="17" ry="7.5" fill="#ffffff"/>
+          <path d="M17 197 h34" stroke="#f04438" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="p-leg p-leg-front">
+          <path d="M94 126 L114 154 L128 186" fill="none" stroke="#5f1712" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="136" cy="192" rx="17" ry="7.5" fill="#ffffff"/>
+          <path d="M120 195 h34" stroke="#f04438" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="p-torso">
+          <path d="M56 70 q22 -10 40 2 l6 58 q-24 10 -44 0 z" fill="#f04438"/>
+          <path d="M56 92 q24 8 45 0 l1 12 q-23 8 -45 0z" fill="#ffffff" opacity="0.9"/>
+          <text class="player-number" transform="translate(158 0) scale(-1 1)" x="79" y="124" text-anchor="middle" font-size="21" font-weight="900" fill="#ffffff">11</text>
+          <path d="M58 128 h46 l-3 22 h-40z" fill="#5f1712"/>
+        </g>
+        <g class="p-arms">
+          <path d="M84 88 L118 94 L143 94" fill="none" stroke="#f1c27d" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M88 106 L122 110 L149 108" fill="none" stroke="#f1c27d" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="86" cy="89" r="11" fill="#f04438"/>
+          <circle cx="90" cy="107" r="11" fill="#f04438"/>
+          <circle class="hand" cx="145" cy="94" r="9.5" fill="#f1c27d" stroke="rgba(0,0,0,0.18)" stroke-width="2"/>
+          <circle class="hand" cx="151" cy="108" r="9.5" fill="#f1c27d" stroke="rgba(0,0,0,0.18)" stroke-width="2"/>
+        </g>
+        <g class="p-head">
+          <rect x="50" y="72" width="17" height="16" rx="6" fill="#f1c27d"/>
+          <circle cx="58" cy="50" r="31" fill="#f1c27d"/>
+          <circle cx="29" cy="54" r="7.5" fill="#f1c27d"/>
+          <circle cx="44" cy="16" r="12" fill="#4a2c14"/><path d="M27 48 a31 31 0 0 1 62 -4 q-14 -16 -32 -15 q-20 1 -30 19z" fill="#4a2c14"/>
+          
+          <g class="face face-calm">
+            <path d="M63 39 q8 -3 16 -1" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="72" cy="50" r="3.4" fill="#17233b"/>
+            <path d="M66 64 q7 5 14 1" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <ellipse cx="82" cy="60" rx="6" ry="4" fill="#ff9d8a" opacity="0.55"/>
+          </g>
+          <g class="face face-effort">
+            <path d="M62 37 L81 45" stroke="#17233b" stroke-width="4" stroke-linecap="round"/>
+            <path d="M65 51 q7 -4 14 0" fill="none" stroke="#17233b" stroke-width="3.4" stroke-linecap="round"/>
+            <rect x="64" y="59" width="19" height="10" rx="3" fill="#ffffff" stroke="#17233b" stroke-width="2.4"/>
+            <path d="M70 59 v10 M77 59 v10" stroke="#17233b" stroke-width="1.6"/>
+          </g>
+          <g class="face face-surprise">
+            <path d="M63 36 q8 -5 16 -2" fill="none" stroke="#17233b" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="72" cy="50" r="6.5" fill="#ffffff"/><circle cx="73" cy="50" r="3" fill="#17233b"/>
+            <ellipse cx="73" cy="66" rx="5.5" ry="7.5" fill="#7a2d1d"/>
+          </g>
+          <g class="face face-happy">
+            <path d="M64 50 q8 -8 16 0" fill="none" stroke="#17233b" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M63 60 q10 13 20 0 z" fill="#7a2d1d"/>
+            <path d="M68 67 q5 4 10 0" fill="#ff8a7a"/>
+            <ellipse cx="84" cy="58" rx="6" ry="4" fill="#ff9d8a" opacity="0.6"/>
+          </g>
+          <g class="sweat">
+            <path d="M94 30 q7 11 0 16 q-7 -5 0 -16z" fill="#9fdcff"/>
+            <path d="M104 48 q6 9 0 13 q-6 -4 0 -13z" fill="#9fdcff"/>
+          </g>
+        </g></g>
+      </svg>
+          </div>
         </div>
         <span class="arena-limit arena-limit-left">meta azul</span>
         <span class="arena-limit arena-limit-right">meta vermelha</span>
@@ -715,7 +1120,7 @@
 
   <div id="confetti" class="confetti" aria-hidden="true"></div>
 
-  <script src="modelo-planilha.js?v=v26-modos-pergunta-1" defer></script>
-  <script src="app.js?v=v26-modos-pergunta-1" defer></script>
+  <script src="modelo-planilha.js?v=v27-arena-cartoon-1" defer></script>
+  <script src="app.js?v=v27-arena-cartoon-1" defer></script>
 </body>
 </html>

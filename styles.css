@@ -1265,7 +1265,7 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
   /* marcador lido pela autocorreção do index.html: precisa ser
      igual à versão (?v=) dos assets e ao CACHE_VERSION do sw.js */
-  --cabo-asset-version: v26-modos-pergunta-1;
+  --cabo-asset-version: v27-arena-cartoon-1;
 }
 
 body {
@@ -2101,5 +2101,278 @@ button.quick-nav-chip { font: inherit; cursor: pointer; }
   #gameScreen.mode-mesma .arena { height: 38px; }
   #gameScreen .explanation-side {
     font-size: 0.92rem; padding: 7px 11px; max-height: 6em;
+  }
+}
+
+/* =====================================================================
+   Arena cartoon 2.5D (v27, alternativa B): SOMENTE a área visual do
+   cabo de guerra. Cenário em camadas, seis personagens articulados,
+   corda trançada com lenço e estados de animação ligados aos eventos
+   que o jogo já tinha. Nenhuma regra/placar/pergunta muda aqui.
+   A posição real da corda (state.rope) chega como --rope-x e manda
+   em corda, lenço e equipes no mesmo quadro: mão nunca descola.
+   ===================================================================== */
+#gameScreen .arena {
+  height: clamp(168px, 24dvh, 268px);
+  overflow: hidden;
+}
+#gameScreen.has-explanation .arena { height: clamp(118px, 16dvh, 182px); }
+#gameScreen.question-tall .arena { height: clamp(138px, 19dvh, 212px); }
+#gameScreen .rope {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: translateX(var(--rope-x, 0%));
+  transition: transform 0.85s cubic-bezier(0.18, 1.22, 0.32, 1);
+  will-change: transform;
+}
+#gameScreen .rope-line {
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  top: 46%;
+  height: clamp(7px, 1.5dvh, 12px);
+  border-radius: 999px;
+  background:
+    repeating-linear-gradient(48deg, #d9a55c 0 9px, #a96f32 9px 18px);
+  box-shadow: 0 4px 6px rgba(4, 20, 8, 0.4), inset 0 2px 2px rgba(255, 240, 200, 0.55);
+  animation: rope-tension 0.22s ease-in-out infinite alternate;
+}
+#gameScreen .rope-scarf {
+  position: absolute;
+  left: 50%;
+  top: calc(46% - 7px);
+  width: clamp(18px, 3.4dvh, 30px);
+  height: clamp(34px, 7dvh, 58px);
+  transform: translateX(-50%);
+  transform-origin: 50% 6%;
+  background: linear-gradient(180deg, #ffe066, #f5b301);
+  clip-path: polygon(8% 0, 92% 0, 74% 100%, 50% 78%, 26% 100%);
+  filter: drop-shadow(0 4px 4px rgba(4, 20, 8, 0.4));
+  animation: scarf-sway 1.7s ease-in-out infinite;
+  z-index: 3;
+}
+#gameScreen .rope-scarf::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 62%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #ffd23f;
+  box-shadow: inset 0 -3px 4px rgba(146, 96, 0, 0.55);
+}
+@keyframes rope-tension {
+  from { transform: translateY(-0.6px); }
+  to { transform: translateY(0.6px); }
+}
+@keyframes scarf-sway {
+  0%, 100% { transform: translateX(-50%) rotate(-4deg); }
+  50% { transform: translateX(-50%) rotate(4deg); }
+}
+
+/* equipes nas extremidades, centro livre para o lenço viajar */
+#gameScreen .tug-team {
+  position: absolute;
+  bottom: 2.5%;
+  height: 95%;
+  display: flex;
+  align-items: flex-end;
+  z-index: 2;
+}
+#gameScreen .tug-team-blue { left: 6.5%; --lean: -1; }
+#gameScreen .tug-team-red { right: 6.5%; --lean: 1; }
+#gameScreen .player {
+  height: var(--ph, 96%);
+  width: auto;
+  flex: none;
+  margin-left: -2.6dvh;
+  overflow: visible;
+  animation: player-breathe 2.9s ease-in-out infinite;
+  animation-delay: var(--d, 0s);
+  transform-origin: 50% 100%;
+}
+#gameScreen .player:first-child { margin-left: 0; }
+#gameScreen .tug-team .player:nth-child(1) { z-index: 1; }
+#gameScreen .tug-team .player:nth-child(2) { z-index: 2; }
+#gameScreen .tug-team .player:nth-child(3) { z-index: 3; }
+@keyframes player-breathe {
+  0%, 100% { transform: translateY(0) rotate(calc(var(--lean) * 0.5deg)); }
+  50% { transform: translateY(-2.5px) rotate(calc(var(--lean) * 1.1deg)); }
+}
+
+/* articulações: pivôs por parte do corpo */
+#gameScreen .p-head, #gameScreen .p-torso, #gameScreen .p-arms,
+#gameScreen .p-leg-front, #gameScreen .p-leg-back {
+  transform-box: fill-box;
+}
+#gameScreen .p-head { transform-origin: 46% 92%; animation: head-bob 2.9s ease-in-out infinite; animation-delay: var(--d, 0s); }
+#gameScreen .p-torso { transform-origin: 50% 96%; }
+#gameScreen .p-arms { transform-origin: 12% 50%; }
+#gameScreen .p-leg-front { transform-origin: 22% 6%; }
+#gameScreen .p-leg-back { transform-origin: 78% 6%; }
+@keyframes head-bob {
+  0%, 100% { transform: rotate(calc(var(--lean) * 1.5deg)); }
+  50% { transform: rotate(calc(var(--lean) * 3deg)) translateY(1.5px); }
+}
+
+/* expressões trocáveis */
+#gameScreen .face { transition: opacity 0.16s ease; }
+#gameScreen .face-effort, #gameScreen .face-surprise, #gameScreen .face-happy { opacity: 0; }
+#gameScreen .sweat { opacity: 0; transition: opacity 0.2s ease; }
+#gameScreen .dust { opacity: 0; }
+
+/* empate / proximidade da vitória: tensão e suor nos dois times */
+#gameScreen .arena[data-tie="true"] .face-calm,
+#gameScreen .arena[data-near-win="true"] .face-calm { opacity: 0; }
+#gameScreen .arena[data-tie="true"] .face-effort,
+#gameScreen .arena[data-near-win="true"] .face-effort { opacity: 1; }
+#gameScreen .arena[data-near-win="true"] .sweat {
+  opacity: 1;
+  animation: sweat-drop 0.9s ease-in infinite;
+}
+#gameScreen .arena[data-near-win="true"] .crowd,
+#gameScreen .arena[data-state="pull"] .crowd {
+  animation: crowd-bounce 0.46s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+@keyframes sweat-drop {
+  0% { transform: translateY(0); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translateY(13px); opacity: 0; }
+}
+@keyframes crowd-bounce {
+  from { transform: translateY(0); }
+  to { transform: translateY(-5px); }
+}
+
+/* tração: quem acertou puxa (antecipação, esforço, poeira);
+   o adversário perde terreno (escorrega, surpresa, recupera) */
+#gameScreen .arena[data-state="pull"][data-side="blue"] .tug-team-blue .p-torso,
+#gameScreen .arena[data-state="pull"][data-side="red"] .tug-team-red .p-torso {
+  animation: torso-pull 0.85s cubic-bezier(0.2, 1.3, 0.35, 1);
+}
+#gameScreen .arena[data-state="pull"][data-side="blue"] .tug-team-blue .p-arms,
+#gameScreen .arena[data-state="pull"][data-side="red"] .tug-team-red .p-arms {
+  animation: arms-pull 0.85s cubic-bezier(0.2, 1.3, 0.35, 1);
+}
+#gameScreen .arena[data-state="pull"][data-side="blue"] .tug-team-blue .p-leg-front,
+#gameScreen .arena[data-state="pull"][data-side="red"] .tug-team-red .p-leg-front,
+#gameScreen .arena[data-state="pull"][data-side="blue"] .tug-team-blue .p-leg-back,
+#gameScreen .arena[data-state="pull"][data-side="red"] .tug-team-red .p-leg-back {
+  animation: legs-flex 0.85s ease-out;
+}
+#gameScreen .arena[data-state="pull"][data-side="blue"] .tug-team-blue .face-calm,
+#gameScreen .arena[data-state="pull"][data-side="red"] .tug-team-red .face-calm,
+#gameScreen .arena[data-state="pull"][data-side="blue"] .tug-team-red .face-calm,
+#gameScreen .arena[data-state="pull"][data-side="red"] .tug-team-blue .face-calm,
+#gameScreen .arena[data-state="pull"][data-side="blue"] .tug-team-red .face-effort,
+#gameScreen .arena[data-state="pull"][data-side="red"] .tug-team-blue .face-effort { opacity: 0; }
+#gameScreen .arena[data-state="pull"][data-side="blue"] .tug-team-blue .face-effort,
+#gameScreen .arena[data-state="pull"][data-side="red"] .tug-team-red .face-effort,
+#gameScreen .arena[data-state="pull"][data-side="blue"] .tug-team-red .face-surprise,
+#gameScreen .arena[data-state="pull"][data-side="red"] .tug-team-blue .face-surprise { opacity: 1; }
+#gameScreen .arena[data-state="pull"][data-side="blue"] .tug-team-red .p-torso,
+#gameScreen .arena[data-state="pull"][data-side="red"] .tug-team-blue .p-torso {
+  animation: torso-slip 0.9s ease-out;
+}
+#gameScreen .arena[data-state="pull"][data-side="blue"] .tug-team-red .p-head,
+#gameScreen .arena[data-state="pull"][data-side="red"] .tug-team-blue .p-head {
+  animation: head-slip 0.9s ease-out;
+}
+#gameScreen .arena[data-state="pull"] .dust { animation: dust-puff 0.85s ease-out; }
+@keyframes torso-pull {
+  0% { transform: rotate(0deg); }
+  22% { transform: rotate(calc(var(--lean) * -2.5deg)); }
+  55% { transform: rotate(calc(var(--lean) * 8deg)) translateY(3px); }
+  100% { transform: rotate(calc(var(--lean) * 2deg)); }
+}
+@keyframes arms-pull {
+  0% { transform: translateX(0); }
+  22% { transform: translateX(calc(var(--lean) * -3px)); }
+  55% { transform: translateX(calc(var(--lean) * 7px)); }
+  100% { transform: translateX(0); }
+}
+@keyframes legs-flex {
+  0%, 100% { transform: rotate(0deg); }
+  45% { transform: rotate(calc(var(--lean) * -5deg)); }
+}
+@keyframes torso-slip {
+  0% { transform: rotate(0deg) translateX(0); }
+  30% { transform: rotate(calc(var(--lean) * -7deg)) translateX(calc(var(--lean) * -7px)); }
+  58% { transform: rotate(calc(var(--lean) * -3deg)) translateX(calc(var(--lean) * -3px)); }
+  100% { transform: rotate(0deg) translateX(0); }
+}
+@keyframes head-slip {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(calc(var(--lean) * -9deg)) translateY(-2px); }
+  60% { transform: rotate(calc(var(--lean) * 3deg)); }
+}
+@keyframes dust-puff {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  35% { opacity: 0.75; }
+  100% { opacity: 0; transform: translate(calc(var(--lean) * -16px), -9px) scale(1.7); }
+}
+
+/* erro/trava: o time que errou se desequilibra um instante */
+#gameScreen .arena[data-state="stumble"][data-side="blue"] .tug-team-blue .p-torso,
+#gameScreen .arena[data-state="stumble"][data-side="red"] .tug-team-red .p-torso {
+  animation: torso-slip 0.7s ease-out;
+}
+#gameScreen .arena[data-state="stumble"][data-side="blue"] .tug-team-blue .face-calm,
+#gameScreen .arena[data-state="stumble"][data-side="red"] .tug-team-red .face-calm,
+#gameScreen .arena[data-state="stumble"][data-side="blue"] .tug-team-blue .face-effort,
+#gameScreen .arena[data-state="stumble"][data-side="red"] .tug-team-red .face-effort { opacity: 0; }
+#gameScreen .arena[data-state="stumble"][data-side="blue"] .tug-team-blue .face-surprise,
+#gameScreen .arena[data-state="stumble"][data-side="red"] .tug-team-red .face-surprise { opacity: 1; }
+
+/* fim de partida: estrutura pronta para a etapa C (comemoração);
+   por ora só expressões, sem confete novo na arena */
+#gameScreen .arena[data-state="final"][data-side="blue"] .tug-team-blue .face-happy,
+#gameScreen .arena[data-state="final"][data-side="red"] .tug-team-red .face-happy,
+#gameScreen .arena[data-state="final"]:not([data-side]) .face-happy { opacity: 1; }
+#gameScreen .arena[data-state="final"][data-side="blue"] .tug-team-red .face-surprise,
+#gameScreen .arena[data-state="final"][data-side="red"] .tug-team-blue .face-surprise { opacity: 1; }
+#gameScreen .arena[data-state="final"] .face-calm,
+#gameScreen .arena[data-state="final"] .face-effort { opacity: 0; }
+
+/* pausa: arena congela junto (e continua borrada pela regra da pausa) */
+#gameScreen.is-paused .arena *,
+#gameScreen.is-paused .arena .rope { animation-play-state: paused !important; transition: none; }
+
+/* notebook baixo: arena ~18% e personagens ainda legíveis */
+@media (max-height: 820px) and (min-width: 721px) {
+  #gameScreen .arena { height: clamp(124px, 18dvh, 152px); }
+  #gameScreen.has-explanation .arena { height: clamp(96px, 14dvh, 118px); }
+  #gameScreen.question-tall .arena { height: clamp(108px, 15.5dvh, 132px); }
+}
+/* celular retrato: arena compacta entre placar e painel vermelho */
+@media (max-width: 720px) and (orientation: portrait) {
+  #gameScreen .arena { height: 78px; }
+  #gameScreen.has-explanation .arena { height: 58px; }
+  #gameScreen.mode-mesma .arena { height: 66px; }
+  #gameScreen .tug-team-blue { left: 2%; }
+  #gameScreen .tug-team-red { right: 2%; }
+  #gameScreen .player { margin-left: -11px; }
+  #gameScreen .player:first-child { margin-left: 0; }
+}
+/* celular paisagem: arena baixa, leitura manda */
+@media (max-height: 540px) and (orientation: landscape) {
+  #gameScreen .arena { height: 56px; }
+  #gameScreen.has-explanation .arena { height: 44px; }
+  #gameScreen.mode-mesma .arena { height: 50px; }
+  #gameScreen .tug-team-blue { left: 4%; }
+  #gameScreen .tug-team-red { right: 4%; }
+  #gameScreen .player { margin-left: -8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #gameScreen .arena *, #gameScreen .arena .rope {
+    animation: none !important;
+    transition: none !important;
   }
 }
