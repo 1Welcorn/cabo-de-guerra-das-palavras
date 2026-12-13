@@ -448,9 +448,9 @@ function aiErrorInfo(code, serverMessage) {
         body: 'Falta a chave de IA nas configurações do site na Vercel. Não é erro do tema que você escreveu nem da sua internet. ' +
           kept + ' Enquanto isso, você pode jogar a demonstração ou usar um banco offline/planilha, que funcionam normalmente.',
         steps: [
-          'Quem é dono do site entra na Vercel e abre o projeto do jogo.',
-          'Vai em Settings → Environment Variables.',
-          'Adiciona OPENAI_API_KEY ou GEMINI_API_KEY (uma das duas), nos ambientes de produção.',
+          'Para usar a IA da Meta (Muse): quem é dono do site entra em dev.meta.ai, abre a aba API keys e clica em Create API key para criar a chave.',
+          'Na Vercel, abre o projeto do jogo e vai em Settings → Environment Variables.',
+          'Adiciona a chave como MODEL_API_KEY, nos ambientes de produção. (Alternativas: OPENAI_API_KEY ou GEMINI_API_KEY, uma só basta.)',
           'Faz redeploy (Deployments → ⋯ → Redeploy) para a chave passar a valer.',
           'A chave fica só na Vercel: nunca cole a chave no chat, no GitHub nem dentro do jogo.'
         ]
@@ -3052,8 +3052,10 @@ function showAiAlert(info) {
   (info.steps || []).forEach((step) => {
     const li = document.createElement('li');
     // Destaca nomes de variáveis/menus sem interpretar HTML do servidor.
-    step.split(/(OPENAI_API_KEY|GEMINI_API_KEY|Settings → Environment Variables)/g).forEach((part) => {
-      if (part === 'OPENAI_API_KEY' || part === 'GEMINI_API_KEY' ||
+    step.split(/(MODEL_API_KEY|META_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY|dev\.meta\.ai|Settings → Environment Variables)/g).forEach((part) => {
+      if (part === 'MODEL_API_KEY' || part === 'META_API_KEY' ||
+          part === 'OPENAI_API_KEY' || part === 'GEMINI_API_KEY' ||
+          part === 'dev.meta.ai' ||
           part === 'Settings → Environment Variables') {
         const code = document.createElement('code');
         code.textContent = part;

@@ -5,8 +5,12 @@
 //    fontes sobre o tema na web e passa trechos + URLs para o modelo.
 //    Sem chave de busca, o modelo gera a partir do próprio conhecimento
 //    e "sources" volta vazio — nenhuma URL é inventada.
-// 2. Gera as perguntas com OpenAI (se OPENAI_API_KEY existir) ou com
-//    Gemini (se GEMINI_API_KEY existir), nessa ordem de preferência.
+// 2. Gera as perguntas com um provedor de IA: Meta/Muse
+//    (MODEL_API_KEY, ou o alias META_API_KEY), OpenAI (OPENAI_API_KEY)
+//    ou Gemini (GEMINI_API_KEY). Sem AI_PROVIDER, a ordem padrão é
+//    OpenAI -> Gemini -> Meta, para não mudar o comportamento de quem
+//    já tinha chave antiga cadastrada; AI_PROVIDER=meta|openai|gemini
+//    força a escolha entre as chaves cadastradas.
 // 3. Valida e normaliza o JSON do modelo antes de devolver ao navegador.
 //
 // As chaves ficam só no servidor (variáveis de ambiente da Vercel) e
@@ -196,33 +200,99 @@ function buildPrompt(input, sources) {
   return lines.join('\n');
 }
 
-async function callOpenAI(prompt) {
-  const model = cleanText(process.env.OPENAI_MODEL, 80) || 'gpt-4o-mini';
-  const response = await fetchWithTimeout('https://api.openai.com/v1/chat/completions', {
+function envKey(name) {
+  const value = process.env[name];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/*
+ * Chaves de IA cadastradas, por provedor. A Meta Model API usa a
+ * variável convencional MODEL_API_KEY; META_API_KEY é aceita como
+ * alias para quem cadastrar com esse nome.
+ */
+function aiKeys() {
+  return {
+    meta: envKey('MODEL_API_KEY') || envKey('META_API_KEY'),
+    openai: envKey('OPENAI_API_KEY'),
+    gemini: envKey('GEMINI_API_KEY')
+  };
+}
+
+/*
+ * Escolhe o provedor: AI_PROVIDER=meta|openai|gemini força a escolha
+ * (se aquela chave estiver cadastrada); valor inválido ou provedor
+ * sem chave cai na ordem padrão OpenAI -> Gemini -> Meta, que
+ * preserva o comportamento de quem já usava OpenAI/Gemini.
+ * Retorna null se nenhuma chave estiver cadastrada.
+ */
+function pickProvider(keys) {
+  const wanted = cleanText(process.env.AI_PROVIDER, 20).toLowerCase();
+  if (['meta', 'openai', 'gemini'].includes(wanted) && keys[wanted]) return wanted;
+  if (keys.openai) return 'openai';
+  if (keys.gemini) return 'gemini';
+  if (keys.meta) return 'meta';
+  return null;
+}
+
+/* Chamada estilo OpenAI (chat/completions), usada por OpenAI e Meta. */
+async function callChatCompletions({ provider, url, apiKey, model, prompt, jsonMode }) {
+  const body = {
+    model,
+    temperature: 0.7,
+    messages: [
+      { role: 'system', content: 'Você gera perguntas educacionais e responde apenas com JSON válido.' },
+      { role: 'user', content: prompt }
+    ]
+  };
+  if (jsonMode) body.response_format = { type: 'json_object' };
+  const response = await fetchWithTimeout(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: 'Bearer ' + process.env.OPENAI_API_KEY
+      Authorization: 'Bearer ' + apiKey
     },
-    body: JSON.stringify({
-      model,
-      temperature: 0.7,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: 'Você gera perguntas educacionais e responde apenas com JSON válido.' },
-        { role: 'user', content: prompt }
-      ]
-    })
+    body: JSON.stringify(body)
   }, MODEL_TIMEOUT_MS);
   if (!response.ok) throw providerError(response.status);
   const data = await response.json();
   const text = data && data.choices && data.choices[0] && data.choices[0].message
     ? data.choices[0].message.content
     : '';
-  return { provider: 'openai', model, text: typeof text === 'string' ? text : '' };
+  return { provider, model, text: typeof text === 'string' ? text : '' };
 }
 
-async function callGemini(prompt) {
+async function callOpenAI(prompt, apiKey) {
+  return callChatCompletions({
+    provider: 'openai',
+    url: 'https://api.openai.com/v1/chat/completions',
+    apiKey,
+    model: cleanText(process.env.OPENAI_MODEL, 80) || 'gpt-4o-mini',
+    prompt,
+    jsonMode: true
+  });
+}
+
+/*
+ * Meta Model API (modelos Muse): API compatível com a da OpenAI em
+ * https://api.meta.ai/v1, com a chave criada em dev.meta.ai
+ * (aba API keys). Modelo padrão muse-spark-1.3 (Standard: conteúdo
+ * não usado para treino); MUSE_MODEL troca o modelo — por exemplo
+ * muse-spark-1.3-contributor, mais barato, mas cujo conteúdo pode
+ * ser usado para treino. Sem response_format: o prompt já pede JSON
+ * puro e o parser abaixo valida/normaliza a resposta.
+ */
+async function callMeta(prompt, apiKey) {
+  return callChatCompletions({
+    provider: 'meta',
+    url: 'https://api.meta.ai/v1/chat/completions',
+    apiKey,
+    model: cleanText(process.env.MUSE_MODEL, 80) || 'muse-spark-1.3',
+    prompt,
+    jsonMode: false
+  });
+}
+
+async function callGemini(prompt, apiKey) {
   const model = cleanText(process.env.GEMINI_MODEL, 80) || 'gemini-2.5-flash';
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':generateContent';
@@ -230,7 +300,7 @@ async function callGemini(prompt) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'x-goog-api-key': process.env.GEMINI_API_KEY
+      'x-goog-api-key': apiKey
     },
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -336,7 +406,7 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     return send(res, 200, {
       ok: true,
-      aiConfigured: Boolean(process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY)
+      aiConfigured: pickProvider(aiKeys()) !== null
     });
   }
   if (req.method !== 'POST') {
@@ -354,12 +424,12 @@ export default async function handler(req, res) {
   const { value: input, error } = validateInput(body);
   if (error) return sendError(res, 400, 'INVALID_INPUT', error);
 
-  const hasOpenAI = Boolean(process.env.OPENAI_API_KEY);
-  const hasGemini = Boolean(process.env.GEMINI_API_KEY);
-  if (!hasOpenAI && !hasGemini) {
+  const keys = aiKeys();
+  const provider = pickProvider(keys);
+  if (!provider) {
     return sendError(
       res, 503, 'NO_AI_KEY',
-      'Nenhuma chave de IA está configurada no servidor. Configure OPENAI_API_KEY ou GEMINI_API_KEY nas variáveis de ambiente da Vercel e faça redeploy.'
+      'Nenhuma chave de IA está configurada no servidor. Configure MODEL_API_KEY (Meta/Muse, chave criada em dev.meta.ai), OPENAI_API_KEY ou GEMINI_API_KEY nas variáveis de ambiente da Vercel e faça redeploy.'
     );
   }
 
@@ -368,7 +438,11 @@ export default async function handler(req, res) {
 
   let result;
   try {
-    result = hasOpenAI ? await callOpenAI(prompt) : await callGemini(prompt);
+    result = provider === 'meta'
+      ? await callMeta(prompt, keys.meta)
+      : provider === 'openai'
+        ? await callOpenAI(prompt, keys.openai)
+        : await callGemini(prompt, keys.gemini);
   } catch (err) {
     if (err && err.name === 'AbortError') {
       return sendError(res, 504, 'AI_TIMEOUT', 'A IA demorou demais para responder. Tente de novo em instantes.');

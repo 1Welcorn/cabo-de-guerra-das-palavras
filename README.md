@@ -146,8 +146,11 @@ git push -u origin main
 
 1. No projeto da Vercel, vá em **Settings → Environment Variables**.
 2. Cadastre **pelo menos uma** chave de IA (veja a tabela abaixo), marcando os ambientes **Production** (e Preview, se quiser testar):
+   - `MODEL_API_KEY` — **Meta Model API (modelos Muse)**: entre em [dev.meta.ai](https://dev.meta.ai) com sua conta, abra a aba **API keys**, clique em **Create API key**, copie a chave criada e cadastre na Vercel com o nome `MODEL_API_KEY` (o alias `META_API_KEY` também é aceito), **ou**
    - `OPENAI_API_KEY` — chave criada em [platform.openai.com](https://platform.openai.com) (API keys), **ou**
    - `GEMINI_API_KEY` — chave criada no [Google AI Studio](https://aistudio.google.com) (Get API key).
+
+   Com mais de uma chave cadastrada, a ordem padrão é **OpenAI → Gemini → Meta** (para não mudar o comportamento de quem já tinha chave antiga). Para escolher explicitamente, cadastre também `AI_PROVIDER` com `meta`, `openai` ou `gemini`.
 3. Opcional: cadastre também uma chave de busca (`TAVILY_API_KEY` ou `BRAVE_SEARCH_API_KEY`) para a IA consultar fontes reais sobre o tema antes de gerar — as fontes aparecem na revisão final da partida.
 4. **Faça redeploy** para as variáveis valerem: aba **Deployments → ⋯ no último deploy → Redeploy** (ou faça um novo commit no GitHub). Variável cadastrada depois do deploy **não** entra sozinha no site já publicado.
 5. Abra a URL pública, gere uma partida com um tema qualquer e confirme que as perguntas vêm da IA.
@@ -162,10 +165,13 @@ A partir daí, cada `git push` (ou commit pelo site) gera um novo deploy automat
 
 | Variável | Obrigatória? | Para quê |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | Uma das duas de IA | Gerar as perguntas com a OpenAI. Tem preferência se as duas chaves de IA existirem. |
+| `MODEL_API_KEY` | Uma das chaves de IA | Gerar as perguntas com a Meta Model API (Muse). Crie a chave em [dev.meta.ai](https://dev.meta.ai) → **API keys** → **Create API key**. Alias aceito: `META_API_KEY`. |
+| `MUSE_MODEL` | Não | Modelo Muse. Padrão: `muse-spark-1.3` (Standard: o conteúdo enviado **não** é usado para treino). O `muse-spark-1.3-contributor` é mais barato, mas o conteúdo **pode** ser usado para treino — pense na privacidade da turma antes de usar. |
+| `OPENAI_API_KEY` | Uma das chaves de IA | Gerar as perguntas com a OpenAI. Na ordem padrão, tem preferência sobre Gemini e Meta. |
 | `OPENAI_MODEL` | Não | Modelo da OpenAI. Padrão: `gpt-4o-mini` (rápido e barato). Troque se quiser outro modelo da sua conta. |
-| `GEMINI_API_KEY` | Uma das duas de IA | Gerar as perguntas com o Gemini (usado se não houver `OPENAI_API_KEY`). |
+| `GEMINI_API_KEY` | Uma das chaves de IA | Gerar as perguntas com o Gemini. |
 | `GEMINI_MODEL` | Não | Modelo do Gemini. Padrão: `gemini-2.5-flash`. |
+| `AI_PROVIDER` | Não | Força o provedor entre as chaves cadastradas: `meta`, `openai` ou `gemini`. Sem ele, a ordem é OpenAI → Gemini → Meta; valor inválido ou provedor sem chave cai nessa ordem. |
 | `TAVILY_API_KEY` | Não | Busca fontes sobre o tema antes de gerar e mostra as fontes na revisão. |
 | `BRAVE_SEARCH_API_KEY` | Não | Alternativa à Tavily para a busca de fontes (use no máximo uma das duas). |
 
@@ -178,7 +184,7 @@ A partir daí, cada `git push` (ou commit pelo site) gera um novo deploy automat
 
 ### Custo da API
 
-A chave é sua e o uso é **pago por consumo** no provedor (OpenAI/Gemini e, se usar, Tavily/Brave): cada partida gerada consome uma chamada ao modelo — e uma busca, se configurada. Os modelos padrão foram escolhidos por serem dos mais baratos, então uma aula típica custa pouco, mas **não há gratuidade garantida**: confira os preços e limites atuais no painel do provedor, considere definir um limite de gasto mensal na conta e lembre que **rejogar partidas salvas não chama a IA** (custo zero). Quem tiver o link público pode gerar partidas e consumir sua chave — compartilhe o link só com quem deve usar, ou proteja o deploy nas configurações da Vercel se isso for uma preocupação.
+A chave é sua e o uso é **pago por consumo** no provedor (Meta/OpenAI/Gemini e, se usar, Tavily/Brave): cada partida gerada consome uma chamada ao modelo — e uma busca, se configurada. A Meta Model API cobra por uso (sem faixa gratuita prometida aqui); o Gemini pode ter faixa gratuita conforme a conta e a região, e a OpenAI também cobra por uso — confira preços, créditos e limites atuais no painel do provedor antes de decidir, considere definir um limite de gasto mensal na conta e lembre que **rejogar partidas salvas não chama a IA** (custo zero). Quem tiver o link público pode gerar partidas e consumir sua chave — compartilhe o link só com quem deve usar, ou proteja o deploy nas configurações da Vercel se isso for uma preocupação.
 
 ## Rodar localmente
 
