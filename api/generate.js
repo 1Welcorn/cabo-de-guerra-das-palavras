@@ -2,7 +2,9 @@
 //
 // Como funciona:
 // 1. (Opcional) Se houver TAVILY_API_KEY ou BRAVE_SEARCH_API_KEY, busca
-//    fontes sobre o tema na web e passa trechos + URLs para o modelo.
+//    fontes sobre o tema e o conteúdo principal na web e passa
+//    trechos + URLs para o modelo. O tema é o cenário da lição; o
+//    conteúdo é o alvo principal de aprendizagem avaliado.
 //    Sem chave de busca, o modelo gera a partir do próprio conhecimento
 //    e "sources" volta vazio — nenhuma URL é inventada.
 // 2. Gera as perguntas com um provedor de IA: Meta/Muse
@@ -60,11 +62,33 @@ function cleanText(value, maxLen) {
   return value.replace(/\s+/g, ' ').trim().slice(0, maxLen);
 }
 
+function lessonTitle(topic, content) {
+  const cleanTopic = cleanText(topic, 120);
+  const cleanContent = cleanText(content, 120);
+  if (cleanTopic && cleanContent &&
+      cleanTopic.toLocaleLowerCase('pt-BR') !== cleanContent.toLocaleLowerCase('pt-BR')) {
+    return cleanTopic + ' — ' + cleanContent;
+  }
+  return cleanTopic || cleanContent;
+}
+
 function validateInput(body) {
   if (!body || typeof body !== 'object') return { error: 'Envie os dados da partida em JSON.' };
 
   const topic = cleanText(body.topic ?? body.subject, 120);
-  if (topic.length < 2) return { error: 'Informe o tema da aula (subject) com pelo menos 2 caracteres.' };
+  const content = cleanText(
+    body.content ?? body.learningTarget ?? body.conteudo ?? body['conteúdo'],
+    120
+  );
+  if (topic && topic.length < 2) {
+    return { error: 'O tema da atividade precisa ter pelo menos 2 caracteres — ou deixe o campo vazio e informe só o conteúdo principal.' };
+  }
+  if (content && content.length < 2) {
+    return { error: 'O conteúdo principal precisa ter pelo menos 2 caracteres — ou deixe o campo vazio e informe só o tema.' };
+  }
+  if (!topic && !content) {
+    return { error: 'Informe pelo menos o tema da atividade ou o conteúdo principal que os alunos devem aprender. Ex.: tema “Sistema Solar” e conteúdo “Present Perfect”.' };
+  }
 
   const grade = cleanText(body.grade, 60) || 'ensino fundamental';
   const difficulty = ['facil', 'media', 'dificil'].includes(body.difficulty) ? body.difficulty : 'media';
@@ -79,7 +103,7 @@ function validateInput(body) {
     return { error: 'O tempo por rodada deve ficar entre 10 e 120 segundos.' };
   }
 
-  return { value: { topic, grade, difficulty, count, timePerRound } };
+  return { value: { topic, content, grade, difficulty, count, timePerRound } };
 }
 
 async function fetchWithTimeout(url, options, timeoutMs) {
@@ -145,16 +169,38 @@ async function searchBrave(query, apiKey) {
     .slice(0, 5);
 }
 
-async function searchSources(topic, grade) {
-  const query = topic + ' conteúdo educacional ' + grade;
-  try {
-    if (process.env.TAVILY_API_KEY) return await searchTavily(query, process.env.TAVILY_API_KEY);
-    if (process.env.BRAVE_SEARCH_API_KEY) return await searchBrave(query, process.env.BRAVE_SEARCH_API_KEY);
-  } catch (err) {
-    // Busca é opcional: se falhar, gera sem fontes em vez de quebrar o jogo.
-    return [];
+async function searchSources(input) {
+  const queries = [];
+  if (input.content) {
+    queries.push(input.content + ' conteúdo educacional explicação exemplos ' + input.grade);
   }
-  return [];
+  if (input.topic) {
+    queries.push(input.topic + ' conteúdo educacional vocabulário fatos ' + input.grade);
+  }
+  if (!queries.length) return [];
+
+  const searchOne = async (query) => {
+    try {
+      if (process.env.TAVILY_API_KEY) return await searchTavily(query, process.env.TAVILY_API_KEY);
+      if (process.env.BRAVE_SEARCH_API_KEY) return await searchBrave(query, process.env.BRAVE_SEARCH_API_KEY);
+    } catch (err) {
+      // Busca é opcional: se uma consulta falhar, a outra ainda pode
+      // trazer fontes; se as duas falharem, gera sem fontes.
+      return [];
+    }
+    return [];
+  };
+
+  const groups = await Promise.all(queries.map(searchOne));
+  const seen = new Set();
+  const sources = [];
+  for (const source of groups.flat()) {
+    if (!source || seen.has(source.url)) continue;
+    seen.add(source.url);
+    sources.push(source);
+    if (sources.length >= 5) break;
+  }
+  return sources;
 }
 
 /* ---------------- prompt e provedores de IA ---------------- */
@@ -163,20 +209,54 @@ function buildPrompt(input, sources) {
   const booleanCount = input.count >= 8 ? Math.max(2, Math.round(input.count / 4)) : 1;
   const lines = [
     'Você é um professor criando perguntas para um jogo educacional de cabo de guerra em sala de aula.',
-    '',
-    'Tema da aula: ' + input.topic,
+    ''
+  ];
+
+  if (input.topic) lines.push('Tema da atividade (cenário/contexto da lição): ' + input.topic);
+  if (input.content) {
+    lines.push('Conteúdo principal (alvo principal de aprendizagem): ' + input.content);
+  }
+  lines.push(
     'Turma/faixa etária: ' + input.grade,
     'Dificuldade: ' + DIFFICULTY_LABEL[input.difficulty],
     'Quantidade de perguntas: exatamente ' + input.count,
     '',
     'Regras:',
-    '- Escreva em português brasileiro. Se o tema for aprender outro idioma (ex.: animais em inglês), as palavras/perguntas podem estar nesse idioma, mas as explicações devem ficar em português.',
+    '- Escreva em português brasileiro. Se o tema ou o conteúdo envolver aprender outro idioma (ex.: animais em inglês ou Present Perfect), as palavras/perguntas podem estar nesse idioma, mas as explicações devem ficar em português.',
     '- Misture os tipos: cerca de ' + booleanCount + ' perguntas de verdadeiro ou falso (type "boolean") e o restante de múltipla escolha (type "multiple") com exatamente 4 alternativas.',
     '- Cada pergunta deve ter uma única resposta correta, alternativas plausíveis (sem pegadinhas injustas) e linguagem adequada à turma.',
-    '- Não repita perguntas nem o mesmo fato duas vezes.',
+    '- Não repita perguntas nem o mesmo fato/exemplo duas vezes.',
     '- A explicação (explanation) deve ser curta (1 ou 2 frases), ensinar o conteúdo e poder ser lida em voz alta para a turma.',
-    '- Não invente fatos: se não tiver certeza de algo, escolha outro aspecto do tema.'
-  ];
+    '- Não invente fatos: se não tiver certeza de algo, escolha outro aspecto seguro do tema/conteúdo.'
+  );
+
+  if (input.content) {
+    const minContentQuestions = Math.ceil(input.count * 0.75);
+    const maxOtherQuestions = input.count - minContentQuestions;
+    lines.push(
+      '',
+      'Prioridade pedagógica obrigatória:',
+      '- O conteúdo principal é o alvo da lição: pelo menos ' + minContentQuestions + ' das ' + input.count +
+        ' perguntas devem avaliar diretamente esse conteúdo. Para acertar, o aluno precisa compreender/aplicar o conteúdo — não apenas lembrar um fato do cenário.',
+      '- As alternativas erradas devem ser distratores plausíveis que revelem erros típicos, confusões ou concepções equivocadas sobre o conteúdo principal (por exemplo, numa lição de gramática, formas verbais erradas comuns; em matemática/ciências, procedimentos ou ideias erradas frequentes).',
+      '- Varie os formatos dentro de múltipla escolha e verdadeiro/falso, conforme o conteúdo pedir: completar uma lacuna, escolher a forma/resposta correta, identificar o erro, aplicar uma regra/procedimento, interpretar um exemplo ou julgar se um uso está correto. Marcadores e detalhes específicos (como ever/never/already/yet/just/for/since no Present Perfect) só entram quando forem pertinentes ao conteúdo pedido.',
+      '- Cada explicação deve ensinar a regra, estrutura, estratégia ou ideia central do conteúdo e ligá-la ao exemplo da pergunta, em vez de apenas repetir a resposta certa.'
+    );
+    if (input.topic) {
+      lines.push(
+        '- Use o tema como cenário: situações, vocabulário e exemplos do tema devem servir para praticar o conteúdo principal. Não transforme a partida num quiz de fatos sobre o tema com o conteúdo apenas enfeitando as frases.',
+        '- No máximo ' + maxOtherQuestions + ' pergunta(s) pode(m) avaliar principalmente um fato do tema; mesmo essa(s), quando possível, deve(m) reforçar o conteúdo principal na formulação ou na explicação.'
+      );
+    } else {
+      lines.push(
+        '- Nenhum tema foi informado: use contextos variados, familiares e adequados à turma para praticar o conteúdo principal, sem depender de um único cenário.'
+      );
+    }
+  } else if (input.topic) {
+    lines.push(
+      '- Como nenhum conteúdo principal separado foi informado, avalie a compreensão do tema da atividade, variando aspectos e exemplos em vez de repetir o mesmo fato.'
+    );
+  }
 
   if (sources.length) {
     lines.push(
@@ -433,7 +513,7 @@ export default async function handler(req, res) {
     );
   }
 
-  const sources = await searchSources(input.topic, input.grade);
+  const sources = await searchSources(input);
   const prompt = buildPrompt(input, sources);
 
   let result;
@@ -459,13 +539,15 @@ export default async function handler(req, res) {
   if (questions.length < minimum) {
     return sendError(
       res, 502, 'AI_BAD_RESPONSE',
-      'A IA devolveu perguntas incompletas para este tema. Tente um tema um pouco mais específico ou gere de novo.'
+      'A IA devolveu perguntas incompletas para esta atividade. Tente deixar o tema ou o conteúdo um pouco mais específico, ou gere de novo.'
     );
   }
 
   return send(res, 200, {
     ok: true,
     topic: input.topic,
+    content: input.content,
+    title: lessonTitle(input.topic, input.content),
     grade: input.grade,
     difficulty: input.difficulty,
     provider: result.provider,

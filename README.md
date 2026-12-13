@@ -1,13 +1,28 @@
 # Jogo do Cabo de Guerra
 
-Jogo educacional em **tela dividida** para a sala de aula: o professor informa o **tema da aula (subject)**, a IA busca o conteúdo e monta as perguntas, e os alunos aprendem brincando de cabo de guerra — Time Azul contra Time Vermelho, na mesma tela/lousa.
+Jogo educacional em **tela dividida** para a sala de aula: o professor informa o **tema da atividade** (o cenário da aula) e o **conteúdo principal** (o que os alunos devem aprender), a IA busca fontes e monta as perguntas, e os alunos aprendem brincando de cabo de guerra — Time Azul contra Time Vermelho, na mesma tela/lousa.
 
 Não precisa instalar nada para os alunos: é só abrir o link público do deploy na Vercel no computador ligado à lousa/projetor. E, depois de abrir uma vez com internet, o jogo também funciona **offline**, com bancos de perguntas prontos ou baixados do seu Google Sheets (veja “Jogar sem internet” abaixo).
 
 ## Como jogar
 
-1. Na tela inicial, o professor escreve o tema (ou toca numa ideia rápida), escolhe turma/faixa etária, dificuldade, número de perguntas, tempo por rodada e os nomes dos times.
-2. Ao clicar em **“Gerar partida com IA”**, o servidor busca fontes sobre o tema (se houver chave de busca configurada — veja abaixo) e gera as perguntas no nível da turma.
+1. Na tela inicial, o professor escreve o **tema da atividade** e o **conteúdo principal** (veja a diferença logo abaixo), escolhe turma/faixa etária, dificuldade, número de perguntas, tempo por rodada e os nomes dos times. As ideias rápidas preenchem o tema sem apagar o conteúdo.
+2. Ao clicar em **“Gerar partida com IA”**, o servidor busca fontes sobre o tema e o conteúdo (se houver chave de busca configurada — veja abaixo) e gera as perguntas no nível da turma.
+
+### Tema x conteúdo principal
+
+- **Tema da atividade** = o cenário/contexto da lição. Ex.: **Sistema Solar**.
+- **Conteúdo principal** = o alvo de aprendizagem, o que as perguntas ensinam e testam de verdade. Ex.: **Present Perfect**.
+
+Com **Sistema Solar + Present Perfect**, as perguntas usam planetas, astronautas e missões espaciais como cenário para praticar o Present Perfect (have/has + particípio passado, ever/never/already/yet…) — pelo menos 3/4 das perguntas avaliam diretamente o conteúdo, com alternativas erradas que mostram os erros típicos (como “has went”) e explicações que ensinam a regra. Não vira um quiz de fatos sobre o Sistema Solar com o conteúdo só enfeitando.
+
+Dá para preencher de três jeitos:
+
+- **Os dois** (tema + conteúdo): o conteúdo é o alvo; o tema é o cenário.
+- **Só o tema**: como antes, as perguntas avaliam a compreensão do tema.
+- **Só o conteúdo**: as perguntas praticam o conteúdo em contextos variados e adequados à turma, sem um cenário fixo.
+
+O título da partida e do banco salvo combina os dois (ex.: **“Sistema Solar — Present Perfect”**), e o tema e o conteúdo digitados ficam guardados como rascunho neste aparelho.
 3. Divida a turma em dois times, em filas dos dois lados da lousa. Um aluno de cada time vem à frente por rodada.
 4. A **mesma pergunta** aparece dos dois lados, com as alternativas **embaralhadas em ordem diferente** para ninguém só copiar o colega.
 5. Quem acertar primeiro **puxa a corda** para o seu lado e pontua. Quem errar fica **travado por 3 segundos** naquele lado — o outro time continua jogando.
@@ -18,9 +33,9 @@ Não precisa instalar nada para os alunos: é só abrir o link público do deplo
    - **explicação curta** depois de cada rodada — o professor lê com a turma e clica em “Próxima rodada” quando quiser.
 7. Durante a partida, a tela do jogo ocupa a altura toda (o cabeçalho do app sai de cena) para a pergunta e as alternativas caberem na lousa sem rolagem. Controles do professor: **pausar/continuar** (botão ou tecla **Esc**; pausado, a pergunta fica escondida atrás de um desfoque forte), **pular pergunta**, **encerrar partida** e ligar/desligar o som (na tela inicial).
 8. No fim: troféu, confete, **revisão de todas as perguntas** com resposta certa e explicação (e as fontes consultadas, quando houver), **revanche com troca de lados** e botão para um novo tema.
-9. As partidas geradas ficam **salvas no navegador** (`localStorage`) e aparecem no **banco de perguntas (offline)**, para rejogar sem chamar a IA de novo — útil para outra turma com o mesmo tema, inclusive sem internet.
+9. As partidas geradas ficam **salvas no navegador** (`localStorage`) e aparecem no **banco de perguntas (offline)**, para rejogar sem chamar a IA de novo — útil para outra turma com o mesmo tema/conteúdo, inclusive sem internet.
 
-> **Sem chave de IA ainda?** O jogo avisa no cartão da IA que ela ainda não está configurada neste site. Se mesmo assim clicar em **“Gerar partida com IA”**, aparece uma caixa destacada explicando que a lição não foi criada porque falta a chave na Vercel (não é erro do tema nem da internet), com o passo a passo para o dono do site e botões para jogar a **demonstração** (perguntas prontas de animais em inglês, **não** geradas por IA) ou usar um **banco offline**. O tema e as escolhas digitados ficam **guardados neste aparelho** (rascunho no navegador): erro, recarregamento ou atualização do app não apagam o formulário.
+> **Sem chave de IA ainda?** O jogo avisa no cartão da IA que ela ainda não está configurada neste site. Se mesmo assim clicar em **“Gerar partida com IA”**, aparece uma caixa destacada explicando que a lição não foi criada porque falta a chave na Vercel (não é erro do tema/conteúdo nem da internet), com o passo a passo para o dono do site e botões para jogar a **demonstração** (perguntas prontas de animais em inglês, **não** geradas por IA) ou usar um **banco offline**. O tema, o conteúdo e as escolhas digitados ficam **guardados neste aparelho** (rascunho no navegador): erro, recarregamento ou atualização do app não apagam o formulário.
 
 ## Jogar sem internet (Google Sheets + offline)
 
@@ -151,11 +166,11 @@ git push -u origin main
    - `GEMINI_API_KEY` — chave criada no [Google AI Studio](https://aistudio.google.com) (Get API key).
 
    Com mais de uma chave cadastrada, a ordem padrão é **OpenAI → Gemini → Meta** (para não mudar o comportamento de quem já tinha chave antiga). Para escolher explicitamente, cadastre também `AI_PROVIDER` com `meta`, `openai` ou `gemini`.
-3. Opcional: cadastre também uma chave de busca (`TAVILY_API_KEY` ou `BRAVE_SEARCH_API_KEY`) para a IA consultar fontes reais sobre o tema antes de gerar — as fontes aparecem na revisão final da partida.
+3. Opcional: cadastre também uma chave de busca (`TAVILY_API_KEY` ou `BRAVE_SEARCH_API_KEY`) para a IA consultar fontes reais sobre o tema e o conteúdo principal antes de gerar — as fontes aparecem na revisão final da partida.
 4. **Faça redeploy** para as variáveis valerem: aba **Deployments → ⋯ no último deploy → Redeploy** (ou faça um novo commit no GitHub). Variável cadastrada depois do deploy **não** entra sozinha no site já publicado.
 5. Abra a URL pública, gere uma partida com um tema qualquer e confirme que as perguntas vêm da IA.
 
-Enquanto a chave não estiver cadastrada (ou antes do redeploy), o site continua abrindo normalmente: o cartão da IA mostra o aviso de que ela ainda não está configurada, e clicar em gerar mostra a explicação completa com este passo a passo — sem apagar o tema digitado, que fica salvo como rascunho neste aparelho. Bancos offline, envio de planilha e planilha conectada funcionam sem a chave. A chave fica **só** nas variáveis da Vercel: nunca cole a chave no chat, no GitHub nem dentro do jogo.
+Enquanto a chave não estiver cadastrada (ou antes do redeploy), o site continua abrindo normalmente: o cartão da IA mostra o aviso de que ela ainda não está configurada, e clicar em gerar mostra a explicação completa com este passo a passo — sem apagar o tema/conteúdo digitado, que fica salvo como rascunho neste aparelho. Bancos offline, envio de planilha e planilha conectada funcionam sem a chave. A chave fica **só** nas variáveis da Vercel: nunca cole a chave no chat, no GitHub nem dentro do jogo.
 
 A partir daí, cada `git push` (ou commit pelo site) gera um novo deploy automaticamente na Vercel.
 
@@ -172,13 +187,13 @@ A partir daí, cada `git push` (ou commit pelo site) gera um novo deploy automat
 | `GEMINI_API_KEY` | Uma das chaves de IA | Gerar as perguntas com o Gemini. |
 | `GEMINI_MODEL` | Não | Modelo do Gemini. Padrão: `gemini-2.5-flash`. |
 | `AI_PROVIDER` | Não | Força o provedor entre as chaves cadastradas: `meta`, `openai` ou `gemini`. Sem ele, a ordem é OpenAI → Gemini → Meta; valor inválido ou provedor sem chave cai nessa ordem. |
-| `TAVILY_API_KEY` | Não | Busca fontes sobre o tema antes de gerar e mostra as fontes na revisão. |
+| `TAVILY_API_KEY` | Não | Busca fontes sobre o tema e o conteúdo principal antes de gerar e mostra as fontes na revisão. |
 | `BRAVE_SEARCH_API_KEY` | Não | Alternativa à Tavily para a busca de fontes (use no máximo uma das duas). |
 
 **Como a “busca de conteúdo” funciona, com honestidade:**
 
-- **Com** chave de busca (Tavily ou Brave): o servidor pesquisa o tema na web, passa trechos e URLs das fontes para o modelo gerar as perguntas a partir delas, e devolve as fontes para aparecerem na revisão final.
-- **Sem** chave de busca: o modelo gera as perguntas a partir do próprio conhecimento e **nenhuma fonte é exibida** — o jogo nunca inventa URLs. Para temas escolares comuns isso costuma funcionar bem, mas vale o professor conferir as perguntas na revisão (e encerrar/pular se algo sair estranho).
+- **Com** chave de busca (Tavily ou Brave): o servidor pesquisa o conteúdo principal e o tema na web, passa trechos e URLs das fontes para o modelo gerar as perguntas a partir delas, e devolve as fontes para aparecerem na revisão final.
+- **Sem** chave de busca: o modelo gera as perguntas a partir do próprio conhecimento e **nenhuma fonte é exibida** — o jogo nunca inventa URLs. Para temas e conteúdos escolares comuns isso costuma funcionar bem, mas vale o professor conferir as perguntas na revisão (e encerrar/pular se algo sair estranho).
 
 > ⚠️ **Nunca commite chaves.** Não coloque chaves reais no código, no `.env.example` nem em arquivo `.env` versionado. O `.gitignore` deste projeto já ignora `.env`, mas confira antes de cada commit. Chave vazada deve ser revogada e recriada no provedor.
 

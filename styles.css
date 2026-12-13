@@ -141,7 +141,9 @@ footer {
   font-size: 1.05rem;
 }
 .field input:focus, .field select:focus { border-color: var(--blue); outline: none; box-shadow: 0 0 0 3px var(--blue-soft); }
-#topicInput { font-size: 1.2rem; font-weight: 600; }
+#topicInput, #contentInput { font-size: 1.2rem; font-weight: 600; }
+.lesson-fields .field { margin-bottom: 8px; }
+.field-help { color: var(--muted); line-height: 1.55; margin: 0 0 18px; }
 
 .chips { margin: -4px 0 18px; }
 .chips-label { color: var(--muted); font-weight: 600; display: block; margin-bottom: 8px; }

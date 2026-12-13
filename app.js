@@ -177,7 +177,8 @@ const $ = (id) => document.getElementById(id);
 
 const els = {
   setupScreen: $('setupScreen'), gameScreen: $('gameScreen'), endScreen: $('endScreen'),
-  setupForm: $('setupForm'), topicInput: $('topicInput'), gradeSelect: $('gradeSelect'),
+  setupForm: $('setupForm'), topicInput: $('topicInput'), contentInput: $('contentInput'),
+  gradeSelect: $('gradeSelect'),
   difficultySelect: $('difficultySelect'), countSelect: $('countSelect'), timeSelect: $('timeSelect'),
   blueNameInput: $('blueNameInput'), redNameInput: $('redNameInput'),
   generateBtn: $('generateBtn'), generateBtnText: $('generateBtnText'),
@@ -211,13 +212,14 @@ const els = {
   bluePanelName: $('bluePanelName'), redPanelName: $('redPanelName'),
   pauseOverlay: $('pauseOverlay'), resumeBtn: $('resumeBtn'),
   winnerTitle: $('winnerTitle'), finalScore: $('finalScore'), finalDetail: $('finalDetail'),
+  reviewLead: $('reviewLead'),
   rematchBtn: $('rematchBtn'), replayBtn: $('replayBtn'), newThemeBtn: $('newThemeBtn'),
   reviewList: $('reviewList'), sourcesBox: $('sourcesBox'), sourcesList: $('sourcesList'),
   confetti: $('confetti')
 };
 
 const state = {
-  topic: '', grade: '', difficulty: 'media', demo: false, sourceLabel: '', bankNotice: '',
+  topic: '', content: '', grade: '', difficulty: 'media', demo: false, sourceLabel: '', bankNotice: '',
   questions: [], sources: [],
   teamNames: { blue: 'Time Azul', red: 'Time Vermelho' },
   timePerRound: 30,
@@ -415,6 +417,20 @@ function googleViewerTemplateUrl(locationLike) {
  * ausente vira null (mantém o padrão da tela); textos são cortados
  * nos mesmos limites dos campos. Nunca lança.
  */
+/*
+ * Título legível da lição: tema (cenário) + conteúdo (alvo).
+ * Sem duplicar quando os dois são iguais ou quando um falta.
+ */
+function lessonTitle(topic, content) {
+  const cleanTopic = typeof topic === 'string' ? topic.trim() : '';
+  const cleanContent = typeof content === 'string' ? content.trim() : '';
+  if (cleanTopic && cleanContent &&
+      cleanTopic.toLocaleLowerCase('pt-BR') !== cleanContent.toLocaleLowerCase('pt-BR')) {
+    return cleanTopic + ' — ' + cleanContent;
+  }
+  return cleanTopic || cleanContent;
+}
+
 function sanitizeSetupDraft(raw, options) {
   const draft = raw && typeof raw === 'object' ? raw : {};
   const opts = options || {};
@@ -425,6 +441,7 @@ function sanitizeSetupDraft(raw, options) {
   const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : null);
   return {
     topic: text(draft.topic, 120),
+    content: text(draft.content, 120),
     grade: pick(draft.grade, opts.grades),
     difficulty: pick(draft.difficulty, opts.difficulties),
     count: pick(draft.count, opts.counts),
@@ -440,12 +457,12 @@ function sanitizeSetupDraft(raw, options) {
  * nunca parecer que a seção simplesmente "resetou".
  */
 function aiErrorInfo(code, serverMessage) {
-  const kept = 'O tema e as escolhas que você fez continuam aqui, guardados neste aparelho.';
+  const kept = 'O tema, o conteúdo e as escolhas que você fez continuam aqui, guardados neste aparelho.';
   switch (code) {
     case 'NO_AI_KEY':
       return {
         title: 'A lição não foi criada porque a IA ainda não está configurada neste site.',
-        body: 'Falta a chave de IA nas configurações do site na Vercel. Não é erro do tema que você escreveu nem da sua internet. ' +
+        body: 'Falta a chave de IA nas configurações do site na Vercel. Não é erro do tema ou do conteúdo que você escreveu nem da sua internet. ' +
           kept + ' Enquanto isso, você pode jogar a demonstração ou usar um banco offline/planilha, que funcionam normalmente.',
         steps: [
           'Para usar a IA da Meta (Muse): quem é dono do site entra em dev.meta.ai, abre a aba API keys e clica em Create API key para criar a chave.',
@@ -2087,6 +2104,7 @@ function validateBank(raw) {
     id: String(raw.id || ('banco-' + hashString(name))),
     name,
     topic: String(raw.topic || name).trim().slice(0, 160),
+    content: String(raw.content || '').trim().slice(0, 160),
     grade: String(raw.grade || '').trim().slice(0, 80),
     difficulty: normalizeDifficulty(raw.difficulty),
     origin,
@@ -2467,8 +2485,9 @@ function allPlayableBanks() {
   const savedAi = loadSaved()
     .map((game) => validateBank({
       id: 'ia-' + game.id,
-      name: game.topic,
+      name: lessonTitle(game.topic, game.content) || 'Partida gerada com IA',
       topic: game.topic,
+      content: game.content || '',
       grade: game.grade,
       difficulty: game.difficulty,
       origin: 'ia',
@@ -2501,6 +2520,7 @@ function playBank(bank) {
   setStatus('');
   startGame({
     topic: bank.topic || bank.name,
+    content: bank.content || '',
     grade: bank.grade || cfg.grade,
     difficulty: bank.difficulty || cfg.difficulty,
     questions,
@@ -2900,6 +2920,7 @@ function renderBanks() {
       bank.questions.length + (bank.questions.length === 1 ? ' pergunta' : ' perguntas'),
       originLabel(bank)
     ];
+    if (bank.content) parts.push('Conteúdo principal: ' + bank.content);
     if (bank.grade) parts.push(bank.grade);
     if (bank.origin === 'arquivo') {
       if (bank.fileName) parts.push(bank.fileName);
@@ -2975,6 +2996,7 @@ function renderIdeas() {
 function readSetup() {
   return {
     topic: els.topicInput.value.trim(),
+    content: els.contentInput.value.trim(),
     grade: els.gradeSelect.value,
     difficulty: els.difficultySelect.value,
     count: Number(els.countSelect.value),
@@ -2985,7 +3007,7 @@ function readSetup() {
 }
 
 /* ---------------- rascunho da configuração ----------------
-   O tema e as escolhas ficam guardados neste aparelho ao digitar,
+   O tema, o conteúdo e as escolhas ficam guardados neste aparelho ao digitar,
    para erro de geração, recarregamento ou atualização do app nunca
    apagarem o que o professor acabou de escrever. */
 
@@ -2997,6 +3019,7 @@ function saveSetupDraft() {
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({
       topic: els.topicInput.value,
+      content: els.contentInput.value,
       grade: els.gradeSelect.value,
       difficulty: els.difficultySelect.value,
       count: els.countSelect.value,
@@ -3021,6 +3044,7 @@ function restoreSetupDraft() {
     times: selectValues(els.timeSelect)
   });
   if (draft.topic != null) els.topicInput.value = draft.topic;
+  if (draft.content != null) els.contentInput.value = draft.content;
   if (draft.grade) els.gradeSelect.value = draft.grade;
   if (draft.difficulty) els.difficultySelect.value = draft.difficulty;
   if (draft.count) els.countSelect.value = draft.count;
@@ -3030,7 +3054,7 @@ function restoreSetupDraft() {
 }
 
 function setupDraftPersistence() {
-  [els.topicInput, els.gradeSelect, els.difficultySelect, els.countSelect,
+  [els.topicInput, els.contentInput, els.gradeSelect, els.difficultySelect, els.countSelect,
    els.timeSelect, els.blueNameInput, els.redNameInput].forEach((field) => {
     field.addEventListener('input', saveSetupDraft);
     field.addEventListener('change', saveSetupDraft);
@@ -3122,8 +3146,22 @@ async function generateGame(event) {
     return;
   }
 
-  if (cfg.topic.length < 2) {
-    setStatus('Escreva o tema da aula para gerar a partida. Ex.: “Animais em inglês”.', 'error');
+  if ((cfg.topic && cfg.topic.length < 2) || (cfg.content && cfg.content.length < 2)) {
+    const shortTopic = Boolean(cfg.topic && cfg.topic.length < 2);
+    setStatus(
+      shortTopic
+        ? 'O tema precisa ter pelo menos 2 caracteres — ou apague o tema e informe só o conteúdo principal.'
+        : 'O conteúdo principal precisa ter pelo menos 2 caracteres — ou apague o conteúdo e informe só o tema.',
+      'error'
+    );
+    const field = shortTopic ? els.topicInput : els.contentInput;
+    field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    field.focus({ preventScroll: true });
+    return;
+  }
+
+  if (!cfg.topic && !cfg.content) {
+    setStatus('Informe pelo menos o tema da atividade ou o conteúdo principal. Ex.: tema “Sistema Solar” e conteúdo “Present Perfect”.', 'error');
     els.topicInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
     els.topicInput.focus({ preventScroll: true });
     return;
@@ -3142,6 +3180,7 @@ async function generateGame(event) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         topic: cfg.topic,
+        content: cfg.content,
         grade: cfg.grade,
         difficulty: cfg.difficulty,
         count: cfg.count,
@@ -3176,7 +3215,8 @@ async function generateGame(event) {
     const game = {
       id: 'g' + Date.now().toString(36),
       createdAt: new Date().toISOString(),
-      topic: cfg.topic,
+      topic: typeof data.topic === 'string' ? data.topic : cfg.topic,
+      content: typeof data.content === 'string' ? data.content : cfg.content,
       grade: cfg.grade,
       difficulty: cfg.difficulty,
       questions: data.questions,
@@ -3229,7 +3269,8 @@ function isGoldenRound() {
 
 function startGame(game) {
   const cfg = readSetup();
-  state.topic = game.topic;
+  state.topic = game.topic || '';
+  state.content = game.content || '';
   state.grade = game.grade || cfg.grade;
   state.difficulty = game.difficulty || cfg.difficulty;
   state.demo = Boolean(game.demo);
@@ -3262,9 +3303,11 @@ function resetMatch() {
 }
 
 function updateScoreboard() {
-  els.gameTopic.textContent = state.topic;
+  els.gameTopic.textContent = lessonTitle(state.topic, state.content) || 'Partida';
   const diffLabel = { facil: 'Fácil', media: 'Média', dificil: 'Difícil' }[state.difficulty] || state.difficulty;
   els.gameMeta.textContent = [
+    state.topic ? 'Tema: ' + state.topic : '',
+    state.content ? 'Conteúdo principal: ' + state.content : '',
     state.grade,
     'Dificuldade: ' + diffLabel,
     state.sourceLabel,
@@ -3508,6 +3551,11 @@ function endGame() {
   }
   if (state.endedEarly) detail += ' (Partida encerrada pelo professor.)';
   if (state.demo) detail += ' Esta foi a partida de demonstração, com perguntas prontas.';
+  const lessonParts = [
+    state.topic ? 'Tema: ' + state.topic : '',
+    state.content ? 'Conteúdo principal: ' + state.content : ''
+  ].filter(Boolean);
+  if (lessonParts.length) detail += ' ' + lessonParts.join(' · ') + '.';
   els.finalDetail.textContent = detail;
 
   renderReview();
@@ -3519,6 +3567,10 @@ function endGame() {
 }
 
 function renderReview() {
+  const title = lessonTitle(state.topic, state.content);
+  els.reviewLead.textContent = title
+    ? 'Revisão de “' + title + '”: passem pelas perguntas juntos — é aqui que o conteúdo fixa.'
+    : 'Passem pelas perguntas juntos: é aqui que o conteúdo fixa.';
   els.reviewList.innerHTML = '';
   state.questions.forEach((q, i) => {
     const li = document.createElement('li');

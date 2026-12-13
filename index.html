@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
+  <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e o conteúdo principal e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
   <meta name="theme-color" content="#1663d9">
   <title>Cabo de Guerra das Palavras</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -39,7 +39,7 @@
 
       <div id="iaCard" class="setup-card">
         <h2 id="setupTitle">Monte a partida com IA</h2>
-        <p class="lead">Escreva o tema da aula e a IA monta as perguntas. Depois é só dividir a turma em dois times e projetar na lousa. Sem internet? Use o <strong>banco de perguntas (offline)</strong> logo abaixo.</p>
+        <p class="lead">Escreva o <strong>tema</strong> (o cenário da aula) e o <strong>conteúdo principal</strong> (o que os alunos devem aprender) e a IA monta as perguntas. Depois é só dividir a turma em dois times e projetar na lousa. Sem internet? Use o <strong>banco de perguntas (offline)</strong> logo abaixo.</p>
 
         <div id="offlineNotice" class="offline-notice" hidden>
           <strong>Você está offline.</strong> A geração com IA precisa de internet e a sincronização automática com o Google Sheets fica aguardando a conexão voltar, mas os bancos já salvos neste aparelho funcionam normalmente.
@@ -49,16 +49,31 @@
           <strong>IA ainda não configurada neste site.</strong>
           Os bancos offline, o envio de planilha e a planilha conectada funcionam normalmente.
           Para ativar, o dono do site cria uma chave em dev.meta.ai (API keys) e cadastra na Vercel como MODEL_API_KEY — ou usa OPENAI_API_KEY/GEMINI_API_KEY.
-          Se clicar em gerar, o jogo explica o passo a passo — e o tema que você digitar fica guardado.
+          Se clicar em gerar, o jogo explica o passo a passo — e o tema e o conteúdo que você digitar ficam guardados.
         </div>
 
         <form id="setupForm" novalidate>
-          <label class="field field-wide">
-            <span>Tema da aula (subject)</span>
-            <input id="topicInput" name="topic" type="text" maxlength="120" required
-                   placeholder="Ex.: Animais em inglês, Sistema solar, Tabuada do 7…"
-                   autocomplete="off">
-          </label>
+          <div class="grid-2 lesson-fields">
+            <label class="field">
+              <span>Tema da atividade</span>
+              <input id="topicInput" name="topic" type="text" maxlength="120"
+                     placeholder="Ex.: Sistema Solar"
+                     autocomplete="off" aria-describedby="topicContentHelp">
+            </label>
+
+            <label class="field">
+              <span>Conteúdo principal — o que os alunos devem aprender</span>
+              <input id="contentInput" name="content" type="text" maxlength="120"
+                     placeholder="Ex.: Present Perfect"
+                     autocomplete="off" aria-describedby="topicContentHelp">
+            </label>
+          </div>
+          <p id="topicContentHelp" class="field-help">
+            O <strong>tema</strong> é o cenário da lição e o <strong>conteúdo</strong> é o alvo principal:
+            com <strong>Sistema Solar + Present Perfect</strong>, as perguntas usam planetas e missões espaciais
+            para ensinar e testar o Present Perfect — não viram só um quiz de fatos sobre o Sistema Solar.
+            Pode preencher os dois ou só um deles.
+          </p>
 
           <div class="chips" aria-label="Ideias rápidas de tema">
             <span class="chips-label">Ideias rápidas:</span>
@@ -391,7 +406,7 @@
 
       <div class="review-card">
         <h2>Revisão da partida</h2>
-        <p class="lead">Passem pelas perguntas juntos: é aqui que o conteúdo fixa.</p>
+        <p id="reviewLead" class="lead">Passem pelas perguntas juntos: é aqui que o conteúdo fixa.</p>
         <ol id="reviewList" class="review-list"></ol>
         <div id="sourcesBox" hidden>
           <h3>Fontes consultadas pela IA</h3>
