@@ -20,7 +20,7 @@ Não precisa instalar nada para os alunos: é só abrir o link público do deplo
 8. No fim: troféu, confete, **revisão de todas as perguntas** com resposta certa e explicação (e as fontes consultadas, quando houver), **revanche com troca de lados** e botão para um novo tema.
 9. As partidas geradas ficam **salvas no navegador** (`localStorage`) e aparecem no **banco de perguntas (offline)**, para rejogar sem chamar a IA de novo — útil para outra turma com o mesmo tema, inclusive sem internet.
 
-> **Modo demonstração:** se a chave de IA ainda não estiver configurada, o jogo oferece uma partida de demonstração com perguntas prontas (animais em inglês). Ela serve para testar o deploy e **não** é gerada por IA.
+> **Sem chave de IA ainda?** O jogo avisa no cartão da IA que ela ainda não está configurada neste site. Se mesmo assim clicar em **“Gerar partida com IA”**, aparece uma caixa destacada explicando que a lição não foi criada porque falta a chave na Vercel (não é erro do tema nem da internet), com o passo a passo para o dono do site e botões para jogar a **demonstração** (perguntas prontas de animais em inglês, **não** geradas por IA) ou usar um **banco offline**. O tema e as escolhas digitados ficam **guardados neste aparelho** (rascunho no navegador): erro, recarregamento ou atualização do app não apagam o formulário.
 
 ## Jogar sem internet (Google Sheets + offline)
 
@@ -152,7 +152,11 @@ git push -u origin main
 4. **Faça redeploy** para as variáveis valerem: aba **Deployments → ⋯ no último deploy → Redeploy** (ou faça um novo commit no GitHub). Variável cadastrada depois do deploy **não** entra sozinha no site já publicado.
 5. Abra a URL pública, gere uma partida com um tema qualquer e confirme que as perguntas vêm da IA.
 
+Enquanto a chave não estiver cadastrada (ou antes do redeploy), o site continua abrindo normalmente: o cartão da IA mostra o aviso de que ela ainda não está configurada, e clicar em gerar mostra a explicação completa com este passo a passo — sem apagar o tema digitado, que fica salvo como rascunho neste aparelho. Bancos offline, envio de planilha e planilha conectada funcionam sem a chave. A chave fica **só** nas variáveis da Vercel: nunca cole a chave no chat, no GitHub nem dentro do jogo.
+
 A partir daí, cada `git push` (ou commit pelo site) gera um novo deploy automaticamente na Vercel.
+
+**Compartilhando o link com outro professor:** quem abrir o link do seu site e gerar com IA usa a **chave do dono do deploy** (a sua), consumindo a sua cota/custo — o outro professor não precisa de chave própria para usar o seu link. Se ele quiser o site dele, com a chave dele, o caminho é ele fazer o próprio deploy a partir do repositório e cadastrar a chave dele na Vercel dele. A planilha compartilhada é outra coisa: ela continua sendo a planilha de quem a criou/compartilhou. Se outro professor conectar **o mesmo link** no aparelho dele, os dois aparelhos passam a sincronizar a partir da **mesma planilha online** (cada um com sua cópia local para jogar offline); editar a planilha no Google Sheets atualiza todos os aparelhos conectados àquele link quando houver internet. Já o arquivo enviado direto no app é cópia local daquele aparelho e não fica ligado à planilha do seu PC.
 
 ## Variáveis de ambiente
 

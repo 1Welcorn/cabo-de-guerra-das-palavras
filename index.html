@@ -45,6 +45,12 @@
           <strong>Você está offline.</strong> A geração com IA precisa de internet e a sincronização automática com o Google Sheets fica aguardando a conexão voltar, mas os bancos já salvos neste aparelho funcionam normalmente.
         </div>
 
+        <div id="aiConfigNotice" class="ai-config-notice" role="status" hidden>
+          <strong>IA ainda não configurada neste site.</strong>
+          Os bancos offline, o envio de planilha e a planilha conectada funcionam normalmente.
+          Se clicar em gerar, o jogo explica como o dono do site ativa a IA — e o tema que você digitar fica guardado.
+        </div>
+
         <form id="setupForm" novalidate>
           <label class="field field-wide">
             <span>Tema da aula (subject)</span>
@@ -119,14 +125,18 @@
             <span id="generateBtnText">Gerar partida com IA</span>
           </button>
 
-          <p id="setupStatus" class="status" role="status" aria-live="polite"></p>
-
-          <div id="demoOffer" class="demo-offer" hidden>
-            <p><strong>Modo demonstração disponível.</strong>
-              <span id="demoOfferText">A IA ainda não está configurada neste deploy, mas você pode testar o jogo agora com um banco de perguntas pronto (animais em inglês). A demonstração não foi gerada por IA.</span>
-            </p>
-            <button id="demoBtn" class="secondary-btn" type="button">Jogar demonstração</button>
+          <div id="demoOffer" class="demo-offer ai-alert" role="alert" tabindex="-1" hidden>
+            <p class="ai-alert-title"><strong id="aiAlertTitle">A lição não foi criada</strong></p>
+            <p id="demoOfferText">A IA ainda não está configurada neste site, mas você pode testar o jogo agora com um banco de perguntas pronto (animais em inglês). A demonstração não foi gerada por IA.</p>
+            <ol id="aiAlertSteps" class="ai-alert-steps" hidden></ol>
+            <div class="ai-alert-actions">
+              <button id="demoBtn" class="secondary-btn" type="button">Jogar demonstração</button>
+              <button id="aiAlertBankBtn" class="secondary-btn" type="button">Usar banco offline</button>
+              <button id="aiAlertCloseBtn" class="ghost-btn" type="button">Fechar aviso</button>
+            </div>
           </div>
+
+          <p id="setupStatus" class="status" role="status" aria-live="polite"></p>
         </form>
       </div>
 

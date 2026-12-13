@@ -180,14 +180,41 @@ footer {
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.demo-offer {
-  border: 2px dashed var(--gold);
+.ai-config-notice {
+  border: 2px solid var(--gold);
   background: #fff8e1;
   border-radius: 14px;
-  padding: 16px 18px;
-  margin-top: 14px;
+  padding: 13px 16px;
+  margin-bottom: 18px;
+  line-height: 1.5;
+  color: #5c4300;
 }
-.demo-offer p { margin-top: 0; line-height: 1.5; }
+
+.demo-offer {
+  border: 3px solid var(--gold);
+  background: #fff8e1;
+  border-radius: 14px;
+  padding: 18px;
+  margin-top: 16px;
+  box-shadow: 0 8px 24px rgba(245, 179, 1, 0.28);
+}
+.demo-offer:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.demo-offer p { line-height: 1.55; }
+.ai-alert-title { margin: 0 0 8px; font-size: 1.18rem; color: var(--bad); }
+#demoOfferText { margin: 0; }
+.ai-alert-steps { margin: 12px 0 0; padding-left: 1.4em; line-height: 1.6; }
+.ai-alert-steps code {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ai-alert-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+@media (max-width: 560px) {
+  .ai-alert-actions .secondary-btn, .ai-alert-actions .ghost-btn { flex: 1 1 100%; }
+}
 
 .saved-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .saved-item {

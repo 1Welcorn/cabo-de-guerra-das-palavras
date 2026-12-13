@@ -163,6 +163,7 @@ const SAVED_KEY = 'caboDeGuerra.partidasSalvas.v1';
 const BANKS_KEY = 'caboDeGuerra.bancosOffline.v1';
 const CONNECTIONS_KEY = 'caboDeGuerra.planilhasConectadas.v1';
 const MUTE_KEY = 'caboDeGuerra.mudo.v1';
+const DRAFT_KEY = 'caboDeGuerra.rascunhoPartida.v1';
 const MAX_IMPORTED_BANKS = 40;
 const MAX_CONNECTIONS = 20;
 const MAX_QUESTIONS_PER_BANK = 200;
@@ -181,6 +182,8 @@ const els = {
   blueNameInput: $('blueNameInput'), redNameInput: $('redNameInput'),
   generateBtn: $('generateBtn'), generateBtnText: $('generateBtnText'),
   setupStatus: $('setupStatus'), demoOffer: $('demoOffer'), demoOfferText: $('demoOfferText'), demoBtn: $('demoBtn'),
+  aiConfigNotice: $('aiConfigNotice'), aiAlertTitle: $('aiAlertTitle'), aiAlertSteps: $('aiAlertSteps'),
+  aiAlertBankBtn: $('aiAlertBankBtn'), aiAlertCloseBtn: $('aiAlertCloseBtn'),
   ideaChips: $('ideaChips'), bankCard: $('bankCard'), bankList: $('bankList'), bankStatus: $('bankStatus'),
   sheetsForm: $('sheetsForm'), sheetUrlInput: $('sheetUrlInput'), sheetNameInput: $('sheetNameInput'),
   bankNameInput: $('bankNameInput'), autoSyncCheckbox: $('autoSyncCheckbox'),
@@ -404,6 +407,107 @@ function googleViewerTemplateUrl(locationLike) {
   }
   const templateUrl = origin.replace(/\/+$/, '') + '/api/modelo';
   return 'https://docs.google.com/viewer?url=' + encodeURIComponent(templateUrl);
+}
+
+/*
+ * Rascunho da configuração da partida: valida o que foi guardado
+ * contra as opções que existem hoje nos selects. Valor inválido ou
+ * ausente vira null (mantém o padrão da tela); textos são cortados
+ * nos mesmos limites dos campos. Nunca lança.
+ */
+function sanitizeSetupDraft(raw, options) {
+  const draft = raw && typeof raw === 'object' ? raw : {};
+  const opts = options || {};
+  const pick = (value, list) => {
+    const text = value == null ? '' : String(value);
+    return Array.isArray(list) && list.includes(text) ? text : null;
+  };
+  const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : null);
+  return {
+    topic: text(draft.topic, 120),
+    grade: pick(draft.grade, opts.grades),
+    difficulty: pick(draft.difficulty, opts.difficulties),
+    count: pick(draft.count, opts.counts),
+    timePerRound: pick(draft.timePerRound, opts.times),
+    blueName: text(draft.blueName, 30),
+    redName: text(draft.redName, 30)
+  };
+}
+
+/*
+ * Mensagens de erro da geração com IA, por causa. Cada uma diz o que
+ * aconteceu, que o tema digitado foi mantido e qual é a saída — para
+ * nunca parecer que a seção simplesmente "resetou".
+ */
+function aiErrorInfo(code, serverMessage) {
+  const kept = 'O tema e as escolhas que você fez continuam aqui, guardados neste aparelho.';
+  switch (code) {
+    case 'NO_AI_KEY':
+      return {
+        title: 'A lição não foi criada porque a IA ainda não está configurada neste site.',
+        body: 'Falta a chave de IA nas configurações do site na Vercel. Não é erro do tema que você escreveu nem da sua internet. ' +
+          kept + ' Enquanto isso, você pode jogar a demonstração ou usar um banco offline/planilha, que funcionam normalmente.',
+        steps: [
+          'Quem é dono do site entra na Vercel e abre o projeto do jogo.',
+          'Vai em Settings → Environment Variables.',
+          'Adiciona OPENAI_API_KEY ou GEMINI_API_KEY (uma das duas), nos ambientes de produção.',
+          'Faz redeploy (Deployments → ⋯ → Redeploy) para a chave passar a valer.',
+          'A chave fica só na Vercel: nunca cole a chave no chat, no GitHub nem dentro do jogo.'
+        ]
+      };
+    case 'OFFLINE':
+      return {
+        title: 'A lição não foi criada porque você está offline.',
+        body: 'A IA precisa de internet para buscar o conteúdo e montar as perguntas. ' + kept +
+          ' Os bancos já salvos neste aparelho funcionam sem internet.',
+        steps: []
+      };
+    case 'SERVER_UNREACHABLE':
+      return {
+        title: 'A lição não foi criada porque não consegui falar com o servidor do jogo.',
+        body: 'Isso acontece, por exemplo, ao abrir o arquivo do jogo direto no navegador, sem o site publicado. ' +
+          'Use o link público da Vercel (ou rode com “npx vercel dev”). ' + kept +
+          ' Os bancos offline continuam disponíveis.',
+        steps: []
+      };
+    case 'AI_PROVIDER_ERROR':
+      return {
+        title: 'A lição não foi criada porque o provedor de IA recusou ou falhou agora.',
+        body: (serverMessage ? serverMessage + ' ' : '') +
+          'Pode ser chave inválida, cota/limite da conta ou instabilidade do provedor. ' + kept +
+          ' Tente de novo em instantes; se repetir, quem é dono do site deve conferir a chave e a cota na Vercel/provedor.',
+        steps: []
+      };
+    case 'AI_BAD_RESPONSE':
+    case 'FEW_QUESTIONS':
+      return {
+        title: 'A lição não foi criada porque a IA devolveu poucas perguntas válidas.',
+        body: 'O tema foi mantido. Tente deixar o tema um pouco mais específico (ex.: “Animais da fazenda em inglês” em vez de só “Animais”), ' +
+          'reduzir o número de perguntas ou gerar de novo.',
+        steps: []
+      };
+    case 'AI_TIMEOUT':
+    case 'CLIENT_TIMEOUT':
+      return {
+        title: 'A lição não foi criada porque a geração demorou demais.',
+        body: 'A espera foi cancelada para você não ficar preso na tela. ' + kept +
+          ' Tente de novo, talvez com menos perguntas.',
+        steps: []
+      };
+    case 'INVALID_INPUT':
+      return {
+        title: 'A lição não foi criada porque faltou alguma informação da partida.',
+        body: (serverMessage ? serverMessage + ' ' : '') + kept + ' Confira o tema e as escolhas e tente de novo.',
+        steps: []
+      };
+    default:
+      return {
+        title: 'A lição não foi criada desta vez.',
+        body: (serverMessage ? serverMessage + ' ' : 'Algo deu errado ao gerar as perguntas. ') + kept +
+          ' Tente de novo em instantes ou jogue com um banco offline enquanto isso.',
+        steps: []
+      };
+  }
 }
 
 /* Parser CSV robusto: aspas, vírgulas/quebras dentro de células,
@@ -2861,6 +2965,7 @@ function renderIdeas() {
     btn.textContent = idea;
     btn.addEventListener('click', () => {
       els.topicInput.value = idea;
+      saveSetupDraft();
       els.topicInput.focus();
     });
     els.ideaChips.appendChild(btn);
@@ -2879,25 +2984,146 @@ function readSetup() {
   };
 }
 
-function offerDemo(message) {
-  if (message) els.demoOfferText.textContent = message;
+/* ---------------- rascunho da configuração ----------------
+   O tema e as escolhas ficam guardados neste aparelho ao digitar,
+   para erro de geração, recarregamento ou atualização do app nunca
+   apagarem o que o professor acabou de escrever. */
+
+function selectValues(select) {
+  return Array.from(select.options).map((option) => option.value);
+}
+
+function saveSetupDraft() {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      topic: els.topicInput.value,
+      grade: els.gradeSelect.value,
+      difficulty: els.difficultySelect.value,
+      count: els.countSelect.value,
+      timePerRound: els.timeSelect.value,
+      blueName: els.blueNameInput.value,
+      redName: els.redNameInput.value
+    }));
+  } catch (e) { /* armazenamento cheio/bloqueado: o jogo continua */ }
+}
+
+function restoreSetupDraft() {
+  let raw = null;
+  try {
+    const stored = localStorage.getItem(DRAFT_KEY);
+    raw = stored ? JSON.parse(stored) : null;
+  } catch (e) { raw = null; }
+  if (!raw) return;
+  const draft = sanitizeSetupDraft(raw, {
+    grades: selectValues(els.gradeSelect),
+    difficulties: selectValues(els.difficultySelect),
+    counts: selectValues(els.countSelect),
+    times: selectValues(els.timeSelect)
+  });
+  if (draft.topic != null) els.topicInput.value = draft.topic;
+  if (draft.grade) els.gradeSelect.value = draft.grade;
+  if (draft.difficulty) els.difficultySelect.value = draft.difficulty;
+  if (draft.count) els.countSelect.value = draft.count;
+  if (draft.timePerRound) els.timeSelect.value = draft.timePerRound;
+  if (draft.blueName != null) els.blueNameInput.value = draft.blueName;
+  if (draft.redName != null) els.redNameInput.value = draft.redName;
+}
+
+function setupDraftPersistence() {
+  [els.topicInput, els.gradeSelect, els.difficultySelect, els.countSelect,
+   els.timeSelect, els.blueNameInput, els.redNameInput].forEach((field) => {
+    field.addEventListener('input', saveSetupDraft);
+    field.addEventListener('change', saveSetupDraft);
+  });
+  window.addEventListener('pagehide', saveSetupDraft);
+}
+
+/* ---------------- alerta de erro da IA ----------------
+   Caixa destacada logo abaixo do botão de gerar, com o motivo em
+   linguagem simples e saídas (demonstração / banco offline / fechar).
+   O status aria-live fica só para progresso, sem duplicar o erro. */
+
+let aiConfigured = null; // null = ainda não sabemos; true/false = confirmado
+
+function showAiAlert(info) {
+  els.aiAlertTitle.textContent = info.title;
+  els.demoOfferText.textContent = info.body;
+  els.aiAlertSteps.innerHTML = '';
+  (info.steps || []).forEach((step) => {
+    const li = document.createElement('li');
+    // Destaca nomes de variáveis/menus sem interpretar HTML do servidor.
+    step.split(/(OPENAI_API_KEY|GEMINI_API_KEY|Settings → Environment Variables)/g).forEach((part) => {
+      if (part === 'OPENAI_API_KEY' || part === 'GEMINI_API_KEY' ||
+          part === 'Settings → Environment Variables') {
+        const code = document.createElement('code');
+        code.textContent = part;
+        li.appendChild(code);
+      } else if (part) {
+        li.appendChild(document.createTextNode(part));
+      }
+    });
+    els.aiAlertSteps.appendChild(li);
+  });
+  els.aiAlertSteps.hidden = !(info.steps && info.steps.length);
   els.demoOffer.hidden = false;
+  setStatus('');
+  els.demoOffer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  els.demoOffer.focus({ preventScroll: true });
+}
+
+function hideAiAlert() {
+  els.demoOffer.hidden = true;
+}
+
+function offerDemo(message) {
+  showAiAlert({ title: 'Modo demonstração disponível.', body: message || '', steps: [] });
+}
+
+/*
+ * Verificação leve ao abrir: o servidor diz só se há chave de IA
+ * configurada (sem revelar chave/provedor). Se a verificação falhar
+ * (offline, arquivo local, servidor antigo), não mostramos aviso —
+ * nada de assustar sem certeza; o clique em gerar explica o erro real.
+ */
+async function checkAiConfig() {
+  if (!navigator.onLine || window.location.protocol === 'file:') return;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch('api/generate', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    if (!response.ok) return;
+    const data = await response.json().catch(() => null);
+    if (!data || typeof data.aiConfigured !== 'boolean') return;
+    aiConfigured = data.aiConfigured;
+    els.aiConfigNotice.hidden = aiConfigured;
+    updateConnection();
+  } catch (e) {
+    /* sem certeza, sem aviso falso */
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 async function generateGame(event) {
   event.preventDefault();
+  saveSetupDraft(); // o que foi digitado nunca se perde, mesmo se der erro
   const cfg = readSetup();
-  els.demoOffer.hidden = true;
+  hideAiAlert();
 
   if (!navigator.onLine) {
-    setStatus('Você está offline: a IA precisa de internet. Jogue com um banco da lista “Banco de perguntas (offline)” logo abaixo.', 'error');
-    els.bankCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showAiAlert(aiErrorInfo('OFFLINE'));
     return;
   }
 
   if (cfg.topic.length < 2) {
     setStatus('Escreva o tema da aula para gerar a partida. Ex.: “Animais em inglês”.', 'error');
-    els.topicInput.focus();
+    els.topicInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    els.topicInput.focus({ preventScroll: true });
     return;
   }
 
@@ -2927,20 +3153,23 @@ async function generateGame(event) {
 
     if (!response.ok) {
       const code = data && ((data.error && data.error.code) || data.code);
-      if (code === 'NO_AI_KEY') {
-        setStatus('A IA ainda não foi configurada neste deploy (falta a chave de API na Vercel).', 'error');
-        offerDemo('A IA ainda não está configurada neste deploy, mas você pode jogar agora com os bancos prontos offline — ou baixar um banco do seu Google Sheets. A demonstração não foi gerada por IA. Depois de configurar a chave na Vercel e fazer redeploy, a geração passa a funcionar.');
-        return;
-      }
       const msg = data && data.error && data.error.message;
-      setStatus(msg || 'Não consegui gerar a partida agora. Confira o tema e tente de novo em instantes.', 'error');
+      if (code === 'NO_AI_KEY') {
+        aiConfigured = false;
+        els.aiConfigNotice.hidden = false;
+      }
+      // Servidor antigo/sem JSON: trata como servidor inacessível,
+      // não como culpa do tema.
+      showAiAlert(aiErrorInfo(code || 'SERVER_UNREACHABLE', code ? msg : ''));
       return;
     }
 
     if (!data || !Array.isArray(data.questions) || data.questions.length < 4) {
-      setStatus('A IA devolveu poucas perguntas válidas. Tente um tema um pouco mais específico.', 'error');
+      showAiAlert(aiErrorInfo('FEW_QUESTIONS'));
       return;
     }
+    aiConfigured = true;
+    els.aiConfigNotice.hidden = true;
 
     const game = {
       id: 'g' + Date.now().toString(36),
@@ -2961,16 +3190,16 @@ async function generateGame(event) {
     });
   } catch (err) {
     if (err && err.name === 'AbortError') {
-      setStatus('A geração demorou demais e foi cancelada. Tente de novo, talvez com menos perguntas.', 'error');
+      showAiAlert(aiErrorInfo('CLIENT_TIMEOUT'));
+    } else if (!navigator.onLine) {
+      showAiAlert(aiErrorInfo('OFFLINE'));
     } else {
       // Ex.: index.html aberto direto do arquivo, sem a função serverless.
-      setStatus('Não consegui falar com o servidor do jogo. Se você abriu o arquivo direto no navegador, a geração por IA não funciona assim — use o link da Vercel ou rode com “npx vercel dev”. Os bancos offline continuam disponíveis abaixo.', 'error');
-      offerDemo('Enquanto isso, você pode jogar com os bancos prontos offline. A demonstração não foi gerada por IA.');
+      showAiAlert(aiErrorInfo('SERVER_UNREACHABLE'));
     }
   } finally {
     clearTimeout(timeoutId);
     updateConnection();
-    if (navigator.onLine) els.generateBtnText.textContent = 'Gerar partida com IA';
   }
 }
 
@@ -3379,9 +3608,11 @@ function updateConnection() {
   els.connectionBadge.className = 'connection-badge ' + (online ? 'online' : 'offline');
   els.offlineNotice.hidden = online;
   els.generateBtn.disabled = !online;
-  els.generateBtnText.textContent = online
-    ? 'Gerar partida com IA'
-    : 'Gerar com IA (precisa de internet)';
+  els.generateBtnText.textContent = !online
+    ? 'Gerar com IA (precisa de internet)'
+    : aiConfigured === false
+      ? 'Gerar partida com IA (ainda não configurada)'
+      : 'Gerar partida com IA';
   els.importSheetBtn.disabled = !online;
   els.importSheetBtn.textContent = online
     ? 'Baixar e salvar para jogar offline'
@@ -3392,6 +3623,7 @@ function updateConnection() {
 
 window.addEventListener('online', () => {
   updateConnection();
+  checkAiConfig();
   sheetSync.syncAllAuto('online');
 });
 window.addEventListener('offline', updateConnection);
@@ -3516,18 +3748,29 @@ if (els.openDefaultSheetBtn) {
   });
 }
 els.demoBtn.addEventListener('click', startDemo);
+els.aiAlertBankBtn.addEventListener('click', () => {
+  hideAiAlert();
+  els.bankCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+els.aiAlertCloseBtn.addEventListener('click', () => {
+  hideAiAlert();
+  els.generateBtn.focus();
+});
 els.muteBtn.addEventListener('click', () => {
   muted = !muted;
   try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (e) { /* ignora */ }
   updateMuteBtn();
 });
 
+restoreSetupDraft();
+setupDraftPersistence();
 renderIdeas();
 updateMuteBtn();
 setupCreateSheetLink();
 setupUploadDropZone();
 loadConnections();
 updateConnection();
+checkAiConfig();
 setTimeout(() => {
   if (navigator.onLine) sheetSync.syncAllAuto('open');
 }, 1200);

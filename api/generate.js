@@ -11,7 +11,10 @@
 //
 // As chaves ficam só no servidor (variáveis de ambiente da Vercel) e
 // nunca são enviadas ao cliente. Sem nenhuma chave de IA, responde
-// 503 com código NO_AI_KEY e o frontend oferece o modo demonstração.
+// 503 com código NO_AI_KEY e o frontend explica o motivo e oferece
+// o modo demonstração/banco offline. GET devolve apenas
+// { aiConfigured: boolean } para o frontend avisar antes do clique,
+// sem revelar chave nem provedor.
 
 const SEARCH_TIMEOUT_MS = 12000;
 const MODEL_TIMEOUT_MS = 45000;
@@ -330,8 +333,14 @@ function normalizeQuestions(parsed, requestedCount) {
 /* ---------------- handler ---------------- */
 
 export default async function handler(req, res) {
+  if (req.method === 'GET') {
+    return send(res, 200, {
+      ok: true,
+      aiConfigured: Boolean(process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY)
+    });
+  }
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
+    res.setHeader('Allow', 'GET, POST');
     return sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Use POST para gerar uma partida.');
   }
 
