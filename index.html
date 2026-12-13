@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e o conteúdo principal e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
-  <meta name="theme-color" content="#1663d9">
+  <meta name="theme-color" content="#101c42">
   <title>Cabo de Guerra das Palavras</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -12,6 +12,30 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body data-screen="setup">
+  <!-- personagem do cabo de guerra (SVG próprio, reutilizado na arena
+       da tela inicial e na da partida; cores via --shirt/--skin) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="tugPlayer" viewBox="0 0 120 112">
+        <path d="M54 66 L30 98" fill="none" stroke="#33477f" stroke-width="12" stroke-linecap="round"/>
+        <path d="M60 66 L82 96" fill="none" stroke="#2a3c6e" stroke-width="12" stroke-linecap="round"/>
+        <ellipse cx="26" cy="101" rx="12" ry="5.5" fill="#ffffff"/>
+        <ellipse cx="86" cy="99" rx="12" ry="5.5" fill="#ffffff"/>
+        <path d="M50 44 L94 52" fill="none" stroke="var(--skin, #f6c79b)" stroke-width="9" stroke-linecap="round"/>
+        <path d="M54 55 L96 60" fill="none" stroke="var(--skin, #f6c79b)" stroke-width="9" stroke-linecap="round"/>
+        <path d="M46 36 L57 68" fill="none" stroke="var(--shirt, #2f7bff)" stroke-width="26" stroke-linecap="round"/>
+        <ellipse cx="57" cy="69" rx="16" ry="9" fill="#16265c"/>
+        <circle cx="95" cy="52" r="6.5" fill="var(--skin, #f6c79b)"/>
+        <circle cx="97" cy="60" r="6.5" fill="var(--skin, #f6c79b)"/>
+        <circle cx="40" cy="24" r="16" fill="var(--skin, #f6c79b)"/>
+        <path d="M24 23 a16 16 0 0 1 32 0 z" fill="var(--shirt, #2f7bff)"/>
+        <rect x="48" y="17" width="19" height="6.5" rx="3.25" fill="var(--shirt, #2f7bff)"/>
+        <circle cx="48" cy="26" r="2.3" fill="#17233b"/>
+        <path d="M46 32 q5 3.5 10 0" fill="none" stroke="#17233b" stroke-width="2.2" stroke-linecap="round"/>
+      </symbol>
+    </defs>
+  </svg>
+
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"><span class="brand-blue"></span><span class="brand-rope"></span><span class="brand-red"></span></span>
@@ -30,6 +54,52 @@
   <main>
     <!-- ===================== TELA DO PROFESSOR ===================== -->
     <section id="setupScreen" class="screen" aria-labelledby="setupTitle">
+      <div class="hero-arena">
+        <p class="hero-band"><span class="hero-band-blue">Azul</span> × <span class="hero-band-red">Vermelho</span> · Quem puxa a corda?</p>
+        <svg class="hero-scene" viewBox="0 0 920 250" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="heroSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#1d3a7a"/>
+              <stop offset="1" stop-color="#101c42"/>
+            </linearGradient>
+            <linearGradient id="heroGrass" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#37b24d"/>
+              <stop offset="1" stop-color="#1e6b2e"/>
+            </linearGradient>
+          </defs>
+          <rect width="920" height="250" fill="url(#heroSky)"/>
+          <g fill="#ffffff" opacity="0.55">
+            <circle cx="70" cy="34" r="3"/><circle cx="210" cy="20" r="2.4"/>
+            <circle cx="390" cy="40" r="2.8"/><circle cx="540" cy="24" r="2.2"/>
+            <circle cx="700" cy="38" r="3"/><circle cx="850" cy="22" r="2.4"/>
+          </g>
+          <ellipse cx="150" cy="196" rx="280" ry="52" fill="#17305f"/>
+          <ellipse cx="790" cy="196" rx="280" ry="52" fill="#17305f"/>
+          <rect y="182" width="920" height="68" fill="url(#heroGrass)"/>
+          <g fill="#ffffff" opacity="0.07">
+            <polygon points="60,182 170,182 130,250 0,250"/>
+            <polygon points="300,182 410,182 370,250 240,250"/>
+            <polygon points="540,182 650,182 610,250 480,250"/>
+            <polygon points="780,182 890,182 850,250 720,250"/>
+          </g>
+          <line x1="460" y1="158" x2="460" y2="250" stroke="#ffffff" stroke-width="5" stroke-dasharray="12 10" opacity="0.85"/>
+          <line x1="120" y1="150" x2="800" y2="150" stroke="#c79a5b" stroke-width="10" stroke-linecap="round"/>
+          <line x1="120" y1="150" x2="800" y2="150" stroke="#9c6f33" stroke-width="10" stroke-linecap="round" stroke-dasharray="16 14"/>
+          <g class="tug-team tug-team-blue">
+            <use href="#tugPlayer" x="40" y="88" width="138" height="129" style="--shirt:#2f7bff;--skin:#f6c79b"/>
+            <use href="#tugPlayer" x="150" y="88" width="138" height="129" style="--shirt:#1d6fe0;--skin:#c68642"/>
+            <use href="#tugPlayer" x="260" y="88" width="138" height="129" style="--shirt:#4d94ff;--skin:#8d5524"/>
+          </g>
+          <g class="tug-team tug-team-red">
+            <g transform="translate(880 88) scale(-1 1)"><use href="#tugPlayer" width="138" height="129" style="--shirt:#f04438;--skin:#f6c79b"/></g>
+            <g transform="translate(770 88) scale(-1 1)"><use href="#tugPlayer" width="138" height="129" style="--shirt:#d92b2b;--skin:#c68642"/></g>
+            <g transform="translate(660 88) scale(-1 1)"><use href="#tugPlayer" width="138" height="129" style="--shirt:#ff6b5e;--skin:#8d5524"/></g>
+          </g>
+          <path d="M441 150 h38 l-19 32 z" fill="#f5b301"/>
+          <circle cx="460" cy="150" r="8" fill="#f5b301" stroke="#fff3c4" stroke-width="3"/>
+        </svg>
+      </div>
+
       <nav class="quick-nav" aria-label="Ir para uma seção da tela inicial">
         <a class="quick-nav-chip" href="#iaCard">Partida com IA</a>
         <a class="quick-nav-chip" href="#uploadCard">Enviar planilha</a>
@@ -329,15 +399,44 @@
       </div>
 
       <div class="arena" aria-hidden="true">
-        <div class="arena-zone arena-blue"></div>
-        <div class="arena-zone arena-red"></div>
-        <div class="arena-center"></div>
+        <svg class="arena-scene" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
+          <defs>
+            <linearGradient id="arenaSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#1d3a7a"/>
+              <stop offset="1" stop-color="#14265a"/>
+            </linearGradient>
+            <linearGradient id="arenaGrass" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#37b24d"/>
+              <stop offset="1" stop-color="#1e6b2e"/>
+            </linearGradient>
+          </defs>
+          <rect width="100" height="100" fill="url(#arenaSky)"/>
+          <rect y="70" width="100" height="30" fill="url(#arenaGrass)"/>
+          <g fill="#ffffff" opacity="0.08">
+            <polygon points="4,70 16,70 12,100 0,100"/>
+            <polygon points="30,70 42,70 38,100 26,100"/>
+            <polygon points="56,70 68,70 64,100 52,100"/>
+            <polygon points="82,70 94,70 90,100 78,100"/>
+          </g>
+          <line x1="50" y1="58" x2="50" y2="100" stroke="#ffffff" stroke-width="0.7" stroke-dasharray="4 3.4" opacity="0.9"/>
+        </svg>
         <div id="rope" class="rope">
-          <span class="rope-end rope-end-blue"></span>
-          <span class="rope-line"></span>
-          <span class="rope-flag"></span>
-          <span class="rope-line"></span>
-          <span class="rope-end rope-end-red"></span>
+          <svg class="rope-scene" viewBox="0 0 760 112" preserveAspectRatio="xMidYMid meet" focusable="false">
+            <line x1="70" y1="56" x2="690" y2="56" stroke="#c79a5b" stroke-width="8" stroke-linecap="round"/>
+            <line x1="70" y1="56" x2="690" y2="56" stroke="#9c6f33" stroke-width="8" stroke-linecap="round" stroke-dasharray="13 11"/>
+            <g class="tug-team tug-team-blue rope-team-blue">
+              <use href="#tugPlayer" x="8" width="120" height="112" style="--shirt:#2f7bff;--skin:#f6c79b"/>
+              <use href="#tugPlayer" x="104" width="120" height="112" style="--shirt:#1d6fe0;--skin:#c68642"/>
+              <use href="#tugPlayer" x="200" width="120" height="112" style="--shirt:#4d94ff;--skin:#8d5524"/>
+            </g>
+            <g class="tug-team tug-team-red rope-team-red">
+              <g transform="translate(752 0) scale(-1 1)"><use href="#tugPlayer" width="120" height="112" style="--shirt:#f04438;--skin:#f6c79b"/></g>
+              <g transform="translate(656 0) scale(-1 1)"><use href="#tugPlayer" width="120" height="112" style="--shirt:#d92b2b;--skin:#c68642"/></g>
+              <g transform="translate(560 0) scale(-1 1)"><use href="#tugPlayer" width="120" height="112" style="--shirt:#ff6b5e;--skin:#8d5524"/></g>
+            </g>
+            <path d="M364 56 h32 l-16 27 z" fill="#f5b301"/>
+            <circle cx="380" cy="56" r="7" fill="#f5b301" stroke="#fff3c4" stroke-width="2.6"/>
+          </svg>
         </div>
         <span class="arena-limit arena-limit-left">meta azul</span>
         <span class="arena-limit arena-limit-right">meta vermelha</span>

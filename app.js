@@ -3351,6 +3351,8 @@ function updateScoreboard() {
 
 function updateRope() {
   els.rope.style.transform = 'translate(calc(-50% + ' + (state.rope * 4) + '%), -50%)';
+  // a arena lê --pull para inclinar os times conforme quem está puxando
+  els.rope.style.setProperty('--pull', String(state.rope));
 }
 
 function renderRound() {

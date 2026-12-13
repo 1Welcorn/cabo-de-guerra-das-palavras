@@ -1236,3 +1236,336 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   #gameScreen .explanation { animation: none; }
   #gameScreen .option-btn { transition: none; }
 }
+
+/* =====================================================================
+   Visual da versão original: arena azul-marinho profunda em toda a
+   experiência (tela inicial, partida e tela final). Camada de tema por
+   cima da estrutura existente — nenhum comportamento muda aqui.
+   ===================================================================== */
+:root {
+  color-scheme: dark;
+  --blue: #2f7bff;
+  --blue-dark: #1553c7;
+  --blue-soft: #22336f;
+  --red: #f04438;
+  --red-dark: #b42318;
+  --red-soft: #4a2233;
+  --gold: #f5b301;
+  --ink: #f4f7ff;
+  --muted: #c3cdef;
+  --bg: #101c42;
+  --bg-deep: #0a1330;
+  --card: #18265c;
+  --card-2: #141f4d;
+  --field: #0d183f;
+  --border: #3a4d94;
+  --ok: #2ee6a8;
+  --ok-soft: #d9f7e8;
+  --bad: #ff8a80;
+  --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
+}
+
+body {
+  background:
+    radial-gradient(circle at 12% -6%, rgba(47, 123, 255, 0.34), transparent 42%),
+    radial-gradient(circle at 88% -6%, rgba(240, 68, 56, 0.3), transparent 42%),
+    linear-gradient(180deg, #16265c 0%, var(--bg) 340px, var(--bg-deep) 100%);
+  color: var(--ink);
+}
+
+::placeholder { color: #93a5d8; opacity: 1; }
+a { color: #9fc1ff; }
+code { background: var(--field); border-radius: 6px; padding: 1px 6px; }
+
+/* ---------- topo / marca ---------- */
+.brand h1 { color: #ffffff; text-shadow: 0 2px 14px rgba(47, 123, 255, 0.45); }
+.brand p { color: var(--muted); }
+.brand-blue { background: var(--blue); box-shadow: 0 0 0 3px rgba(47, 123, 255, 0.35); }
+.brand-red { background: var(--red); box-shadow: 0 0 0 3px rgba(240, 68, 56, 0.35); }
+footer { color: var(--muted); }
+
+/* ---------- botões ---------- */
+.secondary-btn {
+  border-color: #6f8fe0;
+  background: var(--blue-soft);
+  color: #eaf0ff;
+}
+.secondary-btn:hover:not(:disabled) { background: #2a3f85; border-color: #9fc1ff; }
+.ghost-btn {
+  border-color: var(--border);
+  background: rgba(24, 38, 92, 0.85);
+  color: var(--ink);
+}
+.ghost-btn:hover:not(:disabled) { border-color: #9fc1ff; background: #22336f; }
+.ghost-btn.danger { color: #ffb3ab; }
+.ghost-btn.danger:hover:not(:disabled) { border-color: var(--red); background: #4a2233; }
+.primary-btn { box-shadow: 0 12px 30px rgba(2, 6, 24, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.inline-link-btn { color: #9fc1ff; }
+.inline-link-btn:hover { color: #c9dcff; }
+
+/* ---------- cartões e formulários (tela inicial / final) ---------- */
+.setup-card, .how-card, .end-card, .review-card {
+  background: linear-gradient(170deg, #1c2c66, var(--card) 55%, var(--card-2));
+  border-color: var(--border);
+  color: var(--ink);
+}
+.setup-card h2, .how-card h2, .review-card h2, .end-card h2 { color: #ffffff; }
+.lead { color: var(--muted); }
+.lead strong, .settings-note strong, .field-help strong { color: #ffffff; }
+.field > span { color: #eaf0ff; }
+.field input, .field select {
+  border-color: #465da6;
+  background: var(--field);
+  color: #ffffff;
+}
+.field input:focus, .field select:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(245, 179, 1, 0.35);
+}
+.field-help { color: var(--muted); }
+.chips-label { color: var(--muted); }
+.chip {
+  border-color: #465da6;
+  background: var(--blue-soft);
+  color: #dbe7ff;
+}
+.chip:hover { border-color: var(--gold); background: #2a3f85; color: #ffffff; }
+.quick-nav-chip {
+  border-color: #465da6;
+  background: rgba(34, 51, 111, 0.9);
+  color: #dbe7ff;
+}
+.quick-nav-chip:hover { border-color: var(--gold); background: #2a3f85; color: #ffffff; }
+
+.status { color: var(--muted); }
+.status.error { color: #ff9d94; }
+.status.loading::after { border-color: var(--border); border-top-color: var(--gold); }
+
+.ai-config-notice, .offline-notice, .warning-note {
+  border-color: var(--gold);
+  background: rgba(245, 179, 1, 0.13);
+  color: #ffe9a8;
+}
+.ai-config-notice strong, .offline-notice strong, .warning-note strong { color: #fff3c4; }
+.demo-offer {
+  border-color: var(--gold);
+  background: linear-gradient(170deg, #3d2f05, #2c2204);
+  color: #fff3c4;
+  box-shadow: 0 14px 36px rgba(2, 6, 24, 0.55);
+}
+.ai-alert-title { color: #ffb3ab; }
+.ai-alert-steps code { background: var(--field); border-color: var(--border); color: #ffe9a8; }
+
+.connection-badge { background: var(--card-2); border-color: var(--border); color: var(--ink); }
+.connection-badge.online { color: #7df0c0; border-color: var(--ok); background: #0c3b2a; }
+.connection-badge.offline { color: #ffe9a8; border-color: var(--gold); background: #3d2f05; }
+
+.saved-item {
+  background: var(--card-2);
+  border-color: var(--border);
+  color: var(--ink);
+}
+.saved-item small { color: var(--muted); }
+.sheet-settings, .upload-panel, .checkbox-field {
+  background: var(--card-2);
+  border-color: var(--border);
+}
+.settings-note { color: var(--muted); }
+.default-sheet-status { color: #eaf0ff; }
+.checkbox-field small { color: var(--muted); }
+.checkbox-field input { accent-color: var(--gold); }
+.steps-list code { background: var(--field); color: #ffe9a8; }
+.steps-list a { color: #9fc1ff; }
+.upload-dropzone {
+  border-color: #6f8fe0;
+  background: rgba(16, 28, 66, 0.75);
+  color: var(--ink);
+}
+.upload-dropzone:hover { background: #22336f; border-color: #9fc1ff; }
+.upload-dropzone.drag-over { background: #0c3b2a; border-color: var(--ok); }
+.upload-dropzone small, .upload-dropzone-or { color: var(--muted); }
+.connections-panel { border-top-color: var(--border); }
+.how-card ol { color: #e6ecff; }
+
+/* ---------- arena ilustrada da tela inicial ---------- */
+.hero-arena {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  margin-bottom: 16px;
+  background: var(--bg);
+}
+.hero-band {
+  margin: 0;
+  padding: 10px 16px;
+  text-align: center;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: clamp(0.85rem, 2.6vw, 1.15rem);
+  color: #ffffff;
+  background: linear-gradient(90deg, var(--blue-dark), #7b3fd4 52%, var(--red-dark));
+}
+.hero-band-blue { color: #bcd6ff; }
+.hero-band-red { color: #ffc4c0; }
+.hero-scene { display: block; width: 100%; height: auto; }
+
+/* puxada discreta dos times (desligada em reduced-motion, abaixo) */
+.tug-team {
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+}
+.hero-scene .tug-team-blue { animation: tug-pull-blue 1.6s ease-in-out infinite alternate; }
+.hero-scene .tug-team-red { animation: tug-pull-red 1.6s ease-in-out infinite alternate; }
+@keyframes tug-pull-blue { from { transform: rotate(-1.6deg); } to { transform: rotate(0.6deg); } }
+@keyframes tug-pull-red { from { transform: rotate(1.6deg); } to { transform: rotate(-0.6deg); } }
+
+/* ---------- partida: clima de arena ---------- */
+#gameScreen .game-head h2 { color: #ffffff; }
+#gameScreen .game-meta { color: var(--muted); }
+#gameScreen .teacher-controls .ghost-btn {
+  background: rgba(24, 38, 92, 0.9);
+  border-color: var(--border);
+  color: var(--ink);
+}
+#gameScreen .teacher-controls .ghost-btn:hover:not(:disabled) { border-color: #9fc1ff; background: #22336f; }
+#gameScreen .teacher-controls .ghost-btn.danger { color: #ffb3ab; }
+
+#gameScreen .score {
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow: var(--shadow);
+}
+#gameScreen .score-blue { background: linear-gradient(135deg, #2f7bff, #0f3f9e); }
+#gameScreen .score-red { background: linear-gradient(135deg, #f04438, #8f1616); }
+#gameScreen .round-info {
+  background: linear-gradient(170deg, #1c2c66, var(--card-2));
+  border-color: var(--border);
+  color: #ffffff;
+}
+#gameScreen .timer { background: var(--field); }
+#gameScreen .timer-label { color: #dbe7ff; }
+#gameScreen .timer-label.low { color: #ff9d94; }
+#gameScreen .round-result { color: #ffffff; text-shadow: 0 2px 12px rgba(2, 6, 24, 0.6); }
+
+/* arena da corda com personagens sobre o gramado */
+#gameScreen .arena {
+  height: clamp(72px, 12.5vh, 112px);
+  border-color: var(--border);
+  background: #14265a;
+  box-shadow: var(--shadow);
+}
+.arena-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+#gameScreen .rope {
+  width: min(88%, 980px);
+  height: 100%;
+  top: 50%;
+}
+.rope-scene { display: block; width: 100%; height: 100%; }
+/* os times inclinam conforme quem está puxando (--pull vem do app.js:
+   negativo = azul vencendo a corda, positivo = vermelho) */
+.rope-team-blue, .rope-team-red {
+  transition: transform 0.65s cubic-bezier(0.34, 1.4, 0.64, 1);
+  transform: rotate(calc(var(--pull, 0) * 0.75deg));
+}
+#gameScreen .arena-limit {
+  color: #ffffff;
+  background: rgba(10, 19, 48, 0.72);
+  border-radius: 999px;
+  padding: 2px 10px;
+  text-shadow: 0 1px 4px rgba(2, 6, 24, 0.8);
+}
+
+/* painéis saturados, alternativas claras e legíveis por cima */
+#gameScreen .panel { border-width: 3px; }
+#gameScreen .panel-blue {
+  background: linear-gradient(165deg, #1d6fe0, #0f3f9e 72%);
+  border-color: #7fb2ff;
+}
+#gameScreen .panel-red {
+  background: linear-gradient(165deg, #e0342c, #8f1616 72%);
+  border-color: #ff9a9a;
+}
+#gameScreen .panel-name,
+#gameScreen .panel-blue .panel-name,
+#gameScreen .panel-red .panel-name {
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(2, 6, 24, 0.45);
+}
+#gameScreen .panel-question {
+  background: #ffffff;
+  color: #17233b;
+  box-shadow: 0 8px 22px rgba(2, 6, 24, 0.35);
+}
+#gameScreen .option-btn {
+  background: #f7faff;
+  border-color: rgba(255, 255, 255, 0.65);
+  color: #17233b;
+  box-shadow: 0 6px 18px rgba(2, 6, 24, 0.3);
+}
+#gameScreen .panel-blue .option-btn:hover:not(:disabled) { border-color: var(--gold); background: #ffffff; }
+#gameScreen .panel-red .option-btn:hover:not(:disabled) { border-color: var(--gold); background: #ffffff; }
+#gameScreen .option-btn.correct {
+  background: var(--ok-soft);
+  border-color: #0e9f6e;
+  color: #063d28;
+}
+#gameScreen .option-btn.wrong {
+  background: #ffe0de;
+  border-color: #d92b2b;
+  color: #7a0f0f;
+}
+#gameScreen .option-btn.correct::after { color: #0b7a52; }
+#gameScreen .option-btn.wrong::after { color: #b3261e; }
+#gameScreen .options-boolean .option-btn::before {
+  background: #dbeafe;
+  color: #0f3f9e;
+}
+#gameScreen .panel-red .options-boolean .option-btn::before {
+  background: #ffe0de;
+  color: #8f1616;
+}
+#gameScreen .lock-overlay {
+  background: rgba(10, 19, 48, 0.86);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+/* explicação em faixa: âmbar escuro, texto claro */
+#gameScreen .explanation {
+  background: linear-gradient(170deg, #3d2f05, #2c2204);
+  border-color: var(--gold);
+  color: #fff3c4;
+  box-shadow: 0 16px 40px rgba(2, 6, 24, 0.6);
+}
+#gameScreen .explanation p:first-child { color: #ffe9a8; }
+#gameScreen #explanationText { color: #fff8e1; }
+
+/* ---------- tela final ---------- */
+.end-card .final-score { color: #ffffff; }
+.end-card .lead { color: var(--muted); }
+.review-list li { color: #e6ecff; }
+.review-list .review-q { color: #ffffff; }
+.review-list .review-a { color: #5eeab5; }
+.review-list .review-e { color: var(--muted); }
+.sources-list a { color: #9fc1ff; }
+.trophy { filter: drop-shadow(0 12px 28px rgba(245, 179, 1, 0.35)); }
+
+/* ---------- ajustes da arena em telas pequenas ---------- */
+@media (max-width: 720px) and (orientation: portrait) {
+  #gameScreen .arena { height: 54px; }
+  #gameScreen .rope { width: 94%; }
+  .hero-band { letter-spacing: 0.08em; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #gameScreen .arena { height: 46px; }
+  #gameScreen.has-explanation .arena { height: 36px; }
+}
+@media (max-height: 820px) and (min-width: 721px) {
+  #gameScreen .arena { height: clamp(58px, 9.5vh, 76px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-scene .tug-team-blue,
+  .hero-scene .tug-team-red { animation: none; }
+  .rope-team-blue, .rope-team-red { transition: none; }
+}
