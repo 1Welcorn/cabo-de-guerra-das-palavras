@@ -1265,7 +1265,7 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
   /* marcador lido pela autocorreção do index.html: precisa ser
      igual à versão (?v=) dos assets e ao CACHE_VERSION do sw.js */
-  --cabo-asset-version: v18-visual-original-2;
+  --cabo-asset-version: v19-autofit-1;
 }
 
 body {
@@ -1637,4 +1637,92 @@ footer { color: var(--muted); }
 }
 @media (max-height: 820px) and (min-width: 721px) {
   #gameScreen .arena { height: clamp(64px, 10.5vh, 84px); }
+}
+
+/* =====================================================================
+   Auto-fit de texto nos cards da partida (v19): pergunta e
+   alternativas cabem inteiras, sem rolagem interna nem vazamento.
+   O app.js mede cada card e reduz a fonte só o necessário; aqui
+   garantimos que nenhum card role e que a altura seja redistribuída
+   (pergunta cresce até uma fração do painel, alternativas ficam
+   com o restante) antes de a letra encolher.
+   ===================================================================== */
+#gameScreen .panel-question {
+  flex: 0 1 auto;
+  overflow: hidden;
+  /* altura em % do painel, não em em: max-height em em encolhia
+     junto com a fonte e cortava o texto (captura do professor) */
+  min-height: clamp(58px, 11vh, 104px);
+  max-height: 44%;
+}
+#gameScreen .panel-question .fit-text,
+#gameScreen .option-btn .option-text {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+#gameScreen .options {
+  grid-auto-rows: minmax(0, 1fr);
+}
+#gameScreen .options-boolean {
+  grid-template-rows: minmax(0, 38vh);
+  max-height: 100%;
+}
+#gameScreen.has-explanation .options-boolean {
+  grid-template-rows: minmax(0, 1fr);
+}
+#gameScreen .option-btn {
+  overflow: hidden;
+  min-height: min(48px, 100%);
+}
+
+@media (max-width: 720px) and (orientation: portrait) {
+  #gameScreen .panel-question {
+    min-height: 44px;
+    max-height: 40%;
+  }
+  #gameScreen .options-boolean {
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #gameScreen .panel-question {
+    min-height: 34px;
+    max-height: 38%;
+  }
+  #gameScreen .options-boolean {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  #gameScreen.has-explanation .panel-question {
+    min-height: 0;
+    max-height: 34%;
+  }
+}
+
+/* pergunta extrema: ganha fração maior do painel (as alternativas
+   encolhem) antes de a fonte cair abaixo do piso legível */
+#gameScreen.question-tall .panel-question { max-height: 62%; }
+@media (max-width: 720px) and (orientation: portrait) {
+  #gameScreen.question-tall .panel-question { max-height: 58%; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #gameScreen.question-tall .panel-question { max-height: 54%; }
+  #gameScreen.question-tall.has-explanation .panel-question { max-height: 48%; }
+}
+
+/* texto longo: paddings menores em qualquer tela; em tela pequena,
+   arena e linha de resultado saem de cena para os painéis ganharem
+   a altura que pergunta/alternativas longas precisam */
+#gameScreen.long-text .panel-question { padding: clamp(9px, 1.6vh, 14px) clamp(12px, 1.6vw, 20px); }
+#gameScreen.long-text .option-btn { padding: 10px 36px; }
+@media (max-width: 720px) and (orientation: portrait) {
+  #gameScreen.long-text .arena,
+  #gameScreen.long-text .round-result { display: none; }
+  #gameScreen.long-text .option-btn { padding: 7px 26px; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #gameScreen.long-text .arena,
+  #gameScreen.long-text .round-result,
+  #gameScreen.long-text .panel-name { display: none; }
+  #gameScreen.long-text .option-btn { padding: 6px 26px; }
 }

@@ -13,12 +13,17 @@ const buildTemplateWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v18-visual-original-2';
+const CABO_ASSET_VERSION = 'v19-autofit-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
       .getPropertyValue('--cabo-asset-version').trim();
-    if (loaded === CABO_ASSET_VERSION || !navigator.onLine || !('caches' in window)) return;
+    /* Também confere o marcador do HTML: JS novo com HTML antigo
+       (sem data-asset-version, ex.: sem as etiquetas de lado) é
+       mistura de versões do mesmo jeito que CSS antigo. */
+    const htmlVersion = document.documentElement.dataset.assetVersion || '';
+    if ((loaded === CABO_ASSET_VERSION && htmlVersion === CABO_ASSET_VERSION) ||
+        !navigator.onLine || !('caches' in window)) return;
     if (sessionStorage.getItem('caboAssetHeal') === CABO_ASSET_VERSION) return;
     sessionStorage.setItem('caboAssetHeal', CABO_ASSET_VERSION);
     const clearCaches = caches.keys()
@@ -3044,6 +3049,13 @@ function renderIdeas() {
 }
 
 function readSetup() {
+  const blueName = els.blueNameInput.value.trim() || 'Time Azul';
+  const redName = els.redNameInput.value.trim() || 'Time Vermelho';
+  /* Nomes padrão nunca saem trocados da configuração, mesmo se um
+     rascunho antigo (de antes da correção) os tiver invertido. */
+  const names = isDefaultTeamPair(blueName, redName)
+    ? { blueName: 'Time Azul', redName: 'Time Vermelho' }
+    : { blueName, redName };
   return {
     topic: els.topicInput.value.trim(),
     content: els.contentInput.value.trim(),
@@ -3051,8 +3063,8 @@ function readSetup() {
     difficulty: els.difficultySelect.value,
     count: Number(els.countSelect.value),
     timePerRound: Number(els.timeSelect.value),
-    blueName: els.blueNameInput.value.trim() || 'Time Azul',
-    redName: els.redNameInput.value.trim() || 'Time Vermelho'
+    blueName: names.blueName,
+    redName: names.redName
   };
 }
 
@@ -3101,6 +3113,12 @@ function restoreSetupDraft() {
   if (draft.timePerRound) els.timeSelect.value = draft.timePerRound;
   if (draft.blueName != null) els.blueNameInput.value = draft.blueName;
   if (draft.redName != null) els.redNameInput.value = draft.redName;
+  /* Rascunho de versão antiga pode ter os nomes padrão invertidos
+     (revanche antiga trocava e o pagehide salvava): desfaz aqui. */
+  if (isDefaultTeamPair(els.blueNameInput.value, els.redNameInput.value)) {
+    els.blueNameInput.value = 'Time Azul';
+    els.redNameInput.value = 'Time Vermelho';
+  }
 }
 
 function setupDraftPersistence() {
@@ -3329,6 +3347,15 @@ function isDefaultTeamPair(blueName, redName) {
   return pair[0] === 'time azul' && pair[1] === 'time vermelho';
 }
 
+/* Defesa em profundidade: chamada ao montar o placar e na revanche,
+   para nome padrão trocado nunca aparecer, venha de onde vier
+   (rascunho antigo, partida iniciada em versão anterior etc.). */
+function normalizeTeamNames() {
+  if (isDefaultTeamPair(state.teamNames.blue, state.teamNames.red)) {
+    state.teamNames = { blue: 'Time Azul', red: 'Time Vermelho' };
+  }
+}
+
 function startGame(game) {
   const cfg = readSetup();
   state.topic = game.topic || '';
@@ -3367,6 +3394,7 @@ function resetMatch() {
 }
 
 function updateScoreboard() {
+  normalizeTeamNames();
   els.gameTopic.textContent = lessonTitle(state.topic, state.content) || 'Partida';
   const diffLabel = { facil: 'Fácil', media: 'Média', dificil: 'Difícil' }[state.difficulty] || state.difficulty;
   els.gameMeta.textContent = [
@@ -3394,6 +3422,113 @@ function updateRope() {
   els.rope.style.setProperty('--pull', String(state.rope));
 }
 
+/* ---------------- ajuste automático de texto (auto-fit) ----------------
+   Perguntas e alternativas longas (comuns nas lições da arquitetura
+   pedagógica) precisam caber inteiras no card: sem rolagem interna
+   e sem vazar. Ao renderizar a rodada — e ao redimensionar, abrir a
+   explicação ou carregar as fontes — medimos cada card e reduzimos
+   a fonte só o necessário, a partir do tamanho ideal do CSS.
+   A pergunta usa o mesmo tamanho nos dois painéis e as alternativas
+   usam o menor tamanho comum da rodada: equilíbrio visual entre os
+   lados, ninguém lê com letra maior que o colega. */
+const FIT_FLOOR_PX = { question: 12, option: 11.5, boolean: 15 };
+const FIT_ABSOLUTE_MIN_PX = 8.5;
+
+function fitOverflows(el) {
+  return el.scrollHeight > el.clientHeight + 1 ||
+    el.scrollWidth > el.clientWidth + 1;
+}
+
+/* Maior fonte (px) entre o piso e o ideal que cabe no card.
+   Busca binária com poucas medições; se nem o piso couber (texto
+   extremo), desce até o mínimo absoluto antes de qualquer corte —
+   o card nunca corta silenciosamente nem mostra barra de rolagem. */
+function measureFitSize(el, idealPx, floorPx) {
+  el.style.fontSize = idealPx + 'px';
+  if (!fitOverflows(el)) return idealPx;
+  let lo = floorPx;
+  let hi = idealPx;
+  let best = floorPx;
+  el.style.fontSize = floorPx + 'px';
+  if (fitOverflows(el)) {
+    lo = FIT_ABSOLUTE_MIN_PX;
+    hi = floorPx;
+    best = FIT_ABSOLUTE_MIN_PX;
+  }
+  for (let i = 0; i < 8 && hi - lo > 0.4; i++) {
+    const mid = (lo + hi) / 2;
+    el.style.fontSize = mid + 'px';
+    if (fitOverflows(el)) {
+      hi = mid;
+    } else {
+      best = mid;
+      lo = mid;
+    }
+  }
+  return best;
+}
+
+function fitCommonSize(elements, floorPx) {
+  if (!elements.length) return;
+  /* Limpa o ajuste anterior e lê o tamanho ideal do CSS de uma vez
+     (leituras agrupadas, sem intercalar escrita/leitura à toa). */
+  elements.forEach((el) => { el.style.fontSize = ''; });
+  const ideals = elements.map((el) => parseFloat(getComputedStyle(el).fontSize) || floorPx);
+  let size = Math.min.apply(null, elements.map((el, i) =>
+    measureFitSize(el, ideals[i], floorPx)));
+  elements.forEach((el) => { el.style.fontSize = size + 'px'; });
+  /* Rede de segurança: se algo ainda vazar (ex.: a caixa da pergunta
+     encolheu e tirou altura das alternativas), reduz em passos
+     curtos até caber — nunca deixa scroll nem vazamento. */
+  let guard = 0;
+  while (size > FIT_ABSOLUTE_MIN_PX && guard < 24 &&
+         elements.some((el) => fitOverflows(el))) {
+    size = Math.max(FIT_ABSOLUTE_MIN_PX, size - 0.5);
+    elements.forEach((el) => { el.style.fontSize = size + 'px'; });
+    guard += 1;
+  }
+}
+
+function fitRoundCards() {
+  if (els.gameScreen.hidden || !state.questions.length) return;
+  const blue = panelEls('blue');
+  const red = panelEls('red');
+  /* Texto longo em tela pequena: arena/resultado saem de cena e os
+     paddings encolhem (CSS .long-text) para os painéis ganharem
+     altura; o piso de fonte também baixa um pouco nesses tamanhos. */
+  const q = state.questions[state.index];
+  const longText = q.question.length > 130 ||
+    q.options.some((option) => option.length > 55);
+  els.gameScreen.classList.toggle('long-text', longText);
+  const smallScreen = window.innerWidth <= 720 || window.innerHeight <= 540;
+  const floors = smallScreen
+    ? { question: 10, option: 9, boolean: 13 }
+    : FIT_FLOOR_PX;
+  /* Pergunta primeiro: a altura dela define quanto sobra para as
+     alternativas (redistribuição de altura antes de encolher letra).
+     Se nem assim couber, a pergunta ganha uma fração maior do
+     painel (.question-tall) e medimos de novo. */
+  els.gameScreen.classList.remove('question-tall');
+  fitCommonSize([blue.question, red.question], floors.question);
+  if (fitOverflows(blue.question) || fitOverflows(red.question)) {
+    els.gameScreen.classList.add('question-tall');
+    fitCommonSize([blue.question, red.question], floors.question);
+  }
+  const buttons = Array.from(blue.options.querySelectorAll('.option-btn'))
+    .concat(Array.from(red.options.querySelectorAll('.option-btn')));
+  const isBoolean = blue.options.classList.contains('options-boolean');
+  fitCommonSize(buttons, isBoolean ? floors.boolean : floors.option);
+}
+
+let fitResizeTimer = null;
+window.addEventListener('resize', () => {
+  if (fitResizeTimer) clearTimeout(fitResizeTimer);
+  fitResizeTimer = setTimeout(fitRoundCards, 120);
+});
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => fitRoundCards()).catch(() => {});
+}
+
 function renderRound() {
   const q = state.questions[state.index];
   state.roundOver = false;
@@ -3413,6 +3548,7 @@ function renderRound() {
   const redOrder = shuffledIndices(q.options.length, blueOrder);
   renderPanel('blue', q, blueOrder);
   renderPanel('red', q, redOrder);
+  fitRoundCards();
 
   stopTimers();
   state.timerId = setInterval(tickTimer, 100);
@@ -3421,7 +3557,11 @@ function renderRound() {
 
 function renderPanel(side, q, order) {
   const { question, options, lock } = panelEls(side);
-  question.textContent = q.question;
+  question.textContent = '';
+  const questionText = document.createElement('span');
+  questionText.className = 'fit-text';
+  questionText.textContent = q.question;
+  question.appendChild(questionText);
   question.classList.toggle('question-long', q.question.length > 150);
   lock.hidden = true;
   options.innerHTML = '';
@@ -3433,7 +3573,10 @@ function renderPanel(side, q, order) {
     if (q.type === 'boolean') {
       btn.dataset.mark = optionIndex === 0 ? 'V' : 'F';
     }
-    btn.textContent = q.options[optionIndex];
+    const optionText = document.createElement('span');
+    optionText.className = 'option-text';
+    optionText.textContent = q.options[optionIndex];
+    btn.appendChild(optionText);
     btn.dataset.optionIndex = String(optionIndex);
     btn.setAttribute('aria-label', state.teamNames[side] + ': ' + q.options[optionIndex]);
     btn.addEventListener('click', () => answer(side, optionIndex, btn));
@@ -3550,6 +3693,9 @@ function finishRound(winner, reason, message) {
   els.explanationText.textContent = q.explanation || 'Conversem rapidinho sobre por que essa é a resposta certa.';
   els.explanationBox.hidden = false;
   els.gameScreen.classList.add('has-explanation');
+  /* A faixa de explicação encolhe os painéis: reajusta a fonte
+     para pergunta/alternativas continuarem cabendo inteiras. */
+  fitRoundCards();
 
   state.matchOver = Math.abs(state.rope) >= ROPE_LIMIT || state.index >= state.questions.length - 1;
   els.nextBtn.textContent = state.matchOver ? 'Ver o resultado' : 'Próxima rodada';
@@ -3575,6 +3721,7 @@ function togglePause(force) {
     els.resumeBtn.focus({ preventScroll: true });
   } else if (wasPaused && !els.gameScreen.hidden) {
     els.pauseBtn.focus({ preventScroll: true });
+    fitRoundCards();
   }
 }
 
@@ -3721,6 +3868,7 @@ els.rematchBtn.addEventListener('click', () => {
     state.teamNames.blue = state.teamNames.red;
     state.teamNames.red = tmp;
   }
+  normalizeTeamNames();
   els.blueNameInput.value = state.teamNames.blue;
   els.redNameInput.value = state.teamNames.red;
   resetMatch();
