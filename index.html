@@ -345,12 +345,6 @@
 
       <p id="roundResult" class="round-result" role="status" aria-live="polite"></p>
 
-      <div id="explanationBox" class="explanation" hidden>
-        <p><strong id="explanationTitle">Explicação</strong></p>
-        <p id="explanationText"></p>
-        <button id="nextBtn" class="primary-btn next-btn" type="button">Próxima rodada</button>
-      </div>
-
       <div class="panels">
         <article id="bluePanel" class="panel panel-blue" aria-labelledby="bluePanelName">
           <h3 id="bluePanelName" class="panel-name">Time Azul</h3>
@@ -373,6 +367,16 @@
             <small>o outro time continua</small>
           </div>
         </article>
+      </div>
+
+      <!-- faixa própria abaixo dos painéis: eles encolhem para abrir
+           espaço, sem cobrir pergunta/alternativas/feedback -->
+      <div id="explanationBox" class="explanation" hidden>
+        <div class="explanation-body">
+          <p><strong id="explanationTitle">Explicação</strong></p>
+          <p id="explanationText"></p>
+        </div>
+        <button id="nextBtn" class="primary-btn next-btn" type="button">Próxima rodada</button>
       </div>
 
       <div id="pauseOverlay" class="pause-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pauseTitle">

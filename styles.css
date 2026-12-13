@@ -793,20 +793,57 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   font-size: clamp(1rem, 2.7vh, 1.45rem);
 }
 
-/* explicação vira cartão sobre os painéis: não empurra o layout */
+/* explicação é faixa própria abaixo dos painéis: eles encolhem
+   (flex) para abrir espaço, sem cobrir pergunta, alternativas nem
+   o feedback ✓/✕ das opções inferiores */
 #gameScreen .explanation {
-  position: absolute;
-  left: 50%;
-  bottom: clamp(10px, 3vh, 28px);
-  transform: translateX(-50%);
-  z-index: 6;
-  width: min(780px, 94%);
+  flex: 0 1 auto;
+  align-self: center;
+  width: min(1180px, 100%);
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 2.5vw, 28px);
   margin: 0;
-  padding: clamp(12px, 2.4vh, 20px) clamp(16px, 3vw, 28px);
-  background: rgba(255, 248, 225, 0.97);
-  box-shadow: 0 18px 44px rgba(23, 35, 59, 0.28);
+  padding: clamp(10px, 2vh, 18px) clamp(16px, 2.5vw, 28px);
+  text-align: left;
+  background: #fff8e1;
+  box-shadow: 0 14px 36px rgba(23, 35, 59, 0.2);
+  animation: explanation-in 0.28s ease-out;
 }
-#gameScreen .explanation p { font-size: clamp(1rem, 2.5vh, 1.18rem); }
+@keyframes explanation-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+#gameScreen .explanation-body { flex: 1 1 auto; min-width: 0; }
+#gameScreen .explanation p { margin: 0; }
+#gameScreen .explanation p:first-child {
+  font-size: clamp(1.12rem, 2.6vh, 1.45rem);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+/* explicações longas (2 frases da arquitetura pedagógica) cabem em
+   até 3 linhas; além disso rola dentro do cartão, sem estourar a tela */
+#gameScreen #explanationText {
+  margin-top: 3px;
+  font-size: clamp(1.02rem, 2.35vh, 1.28rem);
+  line-height: 1.4;
+  max-height: 4.2em;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-right: 4px;
+}
+#gameScreen .next-btn {
+  flex: none;
+  margin: 0;
+  min-height: 56px;
+  white-space: nowrap;
+}
+/* com a faixa aberta os painéis ficam mais baixos: o verdadeiro/falso
+   passa a preencher a área disponível em vez de forçar altura própria */
+#gameScreen.has-explanation .options-boolean {
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+}
 
 /* painéis ocupam o restante da altura; alternativas esticam */
 #gameScreen .panels {
@@ -1022,6 +1059,29 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   #gameScreen .rope { width: 90%; }
   #gameScreen .rope-end { width: 26px; height: 26px; border-width: 3px; }
   #gameScreen .round-result { grid-row: 5; font-size: 0.98rem; min-height: 1.25em; }
+  /* explicação entra como linha nova abaixo do painel vermelho;
+     os dois painéis (1fr) encolhem para caber sem rolagem */
+  #gameScreen .explanation {
+    grid-row: 7;
+    gap: 10px;
+    padding: 9px 11px;
+    border-width: 2px;
+    border-radius: 15px;
+  }
+  #gameScreen .explanation p:first-child { font-size: 1rem; }
+  #gameScreen #explanationText {
+    font-size: 0.95rem;
+    line-height: 1.35;
+    max-height: 5.4em;
+  }
+  #gameScreen .next-btn {
+    min-height: 52px;
+    max-width: 128px;
+    padding: 10px 14px;
+    font-size: 0.98rem;
+    line-height: 1.2;
+    white-space: normal;
+  }
   #gameScreen .panel { padding: 9px; border-width: 2px; border-radius: 15px; }
   #gameScreen .panel-name { font-size: 1rem; margin-bottom: 5px; }
   #gameScreen .panel-question {
@@ -1122,11 +1182,57 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   #gameScreen .option-btn.wrong::after { right: 8px; }
   #gameScreen .lock-overlay { top: 30%; padding: 6px; }
   #gameScreen .lock-overlay strong { font-size: 2.2rem; }
+  /* explicação em faixa compacta (título+texto à esquerda, botão à
+     direita); para caber sem rolagem, o restante encolhe junto:
+     resultado some (a faixa já diz a resposta certa), corda e placar
+     baixam e o nome do time sai do painel (segue no placar) */
+  #gameScreen .explanation {
+    gap: 12px;
+    padding: 7px 12px;
+    border-width: 2px;
+    border-radius: 14px;
+  }
+  #gameScreen .explanation p:first-child { font-size: 1rem; }
+  #gameScreen #explanationText {
+    margin-top: 2px;
+    font-size: 0.94rem;
+    line-height: 1.32;
+    max-height: 2.64em;
+  }
+  #gameScreen .next-btn {
+    min-height: 48px;
+    padding: 8px 18px;
+    font-size: 1rem;
+  }
+  #gameScreen.has-explanation .round-result { display: none; }
+  #gameScreen.has-explanation .arena { height: 30px; }
+  #gameScreen.has-explanation .score { min-height: 40px; padding: 3px 12px; }
+  #gameScreen.has-explanation .round-info { padding: 2px 10px; }
+  #gameScreen.has-explanation #roundLabel { font-size: 0.82rem; }
+  #gameScreen.has-explanation .timer { height: 6px; }
+  #gameScreen.has-explanation .timer-label { font-size: 0.85rem; }
+  #gameScreen.has-explanation .panel { padding: 7px; }
+  #gameScreen.has-explanation .panel-name { display: none; }
+  #gameScreen.has-explanation .panel-question {
+    min-height: 0;
+    max-height: 2.6em;
+    padding: 6px 10px;
+    margin-bottom: 6px;
+    font-size: 1rem;
+  }
+  #gameScreen.has-explanation .panel-question.question-long { font-size: 0.9rem; }
+  #gameScreen.has-explanation .options-boolean .option-btn { font-size: 1.1rem; }
+  #gameScreen.has-explanation .options-boolean .option-btn::before {
+    width: 30px;
+    height: 30px;
+    font-size: 0.9rem;
+  }
   .pause-card { padding: 18px 28px; gap: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   #gameScreen .timer-label.low,
-  #gameScreen .lock-overlay strong { animation: none; }
+  #gameScreen .lock-overlay strong,
+  #gameScreen .explanation { animation: none; }
   #gameScreen .option-btn { transition: none; }
 }

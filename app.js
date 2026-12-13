@@ -3364,6 +3364,7 @@ function renderRound() {
   els.goldenBadge.hidden = !isGoldenRound();
   els.roundResult.textContent = isGoldenRound() ? 'Pergunta dourada! Quem acertar puxa a corda em dobro.' : '';
   els.explanationBox.hidden = true;
+  els.gameScreen.classList.remove('has-explanation');
   updateScoreboard();
   updateTimer();
 
@@ -3507,6 +3508,7 @@ function finishRound(winner, reason, message) {
   els.explanationTitle.textContent = 'Resposta certa: ' + correctText;
   els.explanationText.textContent = q.explanation || 'Conversem rapidinho sobre por que essa é a resposta certa.';
   els.explanationBox.hidden = false;
+  els.gameScreen.classList.add('has-explanation');
 
   state.matchOver = Math.abs(state.rope) >= ROPE_LIMIT || state.index >= state.questions.length - 1;
   els.nextBtn.textContent = state.matchOver ? 'Ver o resultado' : 'Próxima rodada';
