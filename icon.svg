@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Cabo de Guerra das Palavras">
+  <rect width="512" height="512" rx="96" fill="#f2f6ff"/>
+  <rect x="56" y="56" width="400" height="400" rx="72" fill="#ffffff"/>
+  <path d="M96 256h320" stroke="#b98a4b" stroke-width="34" stroke-linecap="round" stroke-dasharray="42 26"/>
+  <circle cx="132" cy="256" r="72" fill="#1663d9"/>
+  <circle cx="380" cy="256" r="72" fill="#d92b2b"/>
+  <path d="M256 176l54 72H202z" fill="#f5b301"/>
+  <path d="M256 176v118" stroke="#8a5a00" stroke-width="14" stroke-linecap="round"/>
+  <text x="132" y="282" text-anchor="middle" font-family="Arial, sans-serif" font-size="72" font-weight="800" fill="#ffffff">A</text>
+  <text x="380" y="282" text-anchor="middle" font-family="Arial, sans-serif" font-size="72" font-weight="800" fill="#ffffff">B</text>
+</svg>

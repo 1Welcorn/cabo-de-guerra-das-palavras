@@ -3,8 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e a IA gera as perguntas.">
-  <title>Jogo do Cabo de Guerra</title>
+  <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
+  <meta name="theme-color" content="#1663d9">
+  <title>Cabo de Guerra das Palavras</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -12,19 +16,27 @@
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"><span class="brand-blue"></span><span class="brand-rope"></span><span class="brand-red"></span></span>
       <div>
-        <h1>Jogo do Cabo de Guerra</h1>
-        <p>Aprender brincando, em equipe</p>
+        <h1>Cabo de Guerra das Palavras</h1>
+        <p>Aprender brincando, em equipe — com IA ou offline</p>
       </div>
     </div>
-    <button id="muteBtn" class="ghost-btn" type="button" aria-pressed="false">Som: ligado</button>
+    <div class="topbar-actions">
+      <span id="connectionBadge" class="connection-badge online" role="status" aria-live="polite">Online</span>
+      <button id="installBtn" class="ghost-btn" type="button" hidden>Instalar o jogo</button>
+      <button id="muteBtn" class="ghost-btn" type="button" aria-pressed="false">Som: ligado</button>
+    </div>
   </header>
 
   <main>
     <!-- ===================== TELA DO PROFESSOR ===================== -->
     <section id="setupScreen" class="screen" aria-labelledby="setupTitle">
       <div class="setup-card">
-        <h2 id="setupTitle">Monte a partida</h2>
-        <p class="lead">Escreva o tema da aula e a IA monta as perguntas. Depois é só dividir a turma em dois times e projetar na lousa.</p>
+        <h2 id="setupTitle">Monte a partida com IA</h2>
+        <p class="lead">Escreva o tema da aula e a IA monta as perguntas. Depois é só dividir a turma em dois times e projetar na lousa. Sem internet? Use o <strong>banco de perguntas (offline)</strong> logo abaixo.</p>
+
+        <div id="offlineNotice" class="offline-notice" hidden>
+          <strong>Você está offline.</strong> A geração com IA e a sincronização com o Google Sheets precisam de internet, mas os bancos já salvos neste aparelho funcionam normalmente.
+        </div>
 
         <form id="setupForm" novalidate>
           <label class="field field-wide">
@@ -111,10 +123,46 @@
         </form>
       </div>
 
-      <div id="savedCard" class="setup-card" hidden>
-        <h2>Partidas salvas neste navegador</h2>
-        <p class="lead">Rejogue sem chamar a IA de novo — ótimo para outra turma com o mesmo tema.</p>
-        <ul id="savedList" class="saved-list"></ul>
+      <div id="bankCard" class="setup-card">
+        <h2>Banco de perguntas (offline)</h2>
+        <p class="lead">Jogue <strong>sem IA e sem internet</strong> com os bancos prontos, os baixados do Google Sheets e as partidas que a IA já gerou e ficaram salvas neste aparelho. A partida usa o número de perguntas, o tempo por rodada e os nomes dos times escolhidos no cartão acima.</p>
+        <p id="bankStatus" class="status" role="status" aria-live="polite"></p>
+        <ul id="bankList" class="saved-list"></ul>
+      </div>
+
+      <div id="sheetsCard" class="setup-card">
+        <h2>Trazer perguntas do Google Sheets</h2>
+        <p class="lead">Prepare a planilha uma vez, com internet, e jogue offline quantas vezes quiser. Não precisa de chave de API nem de login no jogo.</p>
+        <ol class="steps-list">
+          <li>Baixe o modelo: <a href="modelo-banco-perguntas.csv" download>modelo-banco-perguntas.csv</a>.</li>
+          <li>No Google Sheets, crie uma planilha e importe o modelo (<strong>Arquivo → Importar</strong>), ou copie as colunas dele. Edite as perguntas à vontade — linhas com nomes diferentes na coluna <code>banco</code> viram bancos separados.</li>
+          <li>Compartilhe a planilha como <strong>“Qualquer pessoa com o link”</strong>, na função <strong>Leitor</strong> (botão Compartilhar).</li>
+          <li>Cole o link da planilha aqui embaixo, ainda com internet, e baixe o banco para este aparelho.</li>
+          <li>Depois disso, na escola sem internet, é só abrir o jogo e escolher o banco na lista acima.</li>
+        </ol>
+        <p class="warning-note"><strong>Atenção:</strong> quem tiver o link da planilha consegue ver as perguntas <em>e as respostas</em>. Não coloque dados pessoais de alunos na planilha e compartilhe o link só com quem deve ver o conteúdo.</p>
+
+        <form id="sheetsForm" novalidate>
+          <label class="field field-wide">
+            <span>Link da planilha do Google Sheets (ou o ID)</span>
+            <input id="sheetUrlInput" name="sheetUrl" type="text" autocomplete="off" spellcheck="false"
+                   placeholder="https://docs.google.com/spreadsheets/d/…/edit">
+          </label>
+          <div class="grid-2">
+            <label class="field">
+              <span>Nome da aba (opcional)</span>
+              <input id="sheetNameInput" name="sheetName" type="text" maxlength="80" autocomplete="off"
+                     placeholder="Ex.: Página1 — deixe vazio para a primeira aba">
+            </label>
+            <label class="field">
+              <span>Nome do banco (opcional)</span>
+              <input id="bankNameInput" name="bankName" type="text" maxlength="80" autocomplete="off"
+                     placeholder="Usado se a planilha não tiver a coluna banco">
+            </label>
+          </div>
+          <button id="importSheetBtn" class="secondary-btn import-btn" type="submit">Baixar e salvar para jogar offline</button>
+          <p id="sheetStatus" class="status" role="status" aria-live="polite"></p>
+        </form>
       </div>
 
       <div class="how-card">
@@ -125,6 +173,7 @@
           <li>Quem acertar primeiro <strong>puxa a corda</strong> para o seu lado e pontua. Quem errar fica <strong>travado por 3 segundos</strong> — o outro time continua jogando.</li>
           <li>A cada 5 rodadas vem a <strong>pergunta dourada</strong>, que vale puxada dupla. Três acertos seguidos do mesmo time dão uma <strong>puxada extra</strong>.</li>
           <li>No fim, revisem juntos cada pergunta, a resposta certa e a explicação.</li>
+          <li>Sem internet na escola? Abra o jogo uma vez com internet para ele ficar salvo no aparelho, baixe os bancos do Google Sheets e jogue offline pelo cartão <strong>Banco de perguntas (offline)</strong>.</li>
         </ol>
       </div>
     </section>
@@ -248,7 +297,7 @@
   </main>
 
   <footer>
-    <p>Jogo do Cabo de Guerra — feito para a sala de aula. As partidas salvas ficam só neste navegador.</p>
+    <p>Cabo de Guerra das Palavras — feito para a sala de aula. Bancos e partidas salvas ficam só neste navegador/aparelho.</p>
   </footer>
 
   <div id="confetti" class="confetti" aria-hidden="true"></div>

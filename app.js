@@ -1,10 +1,13 @@
 'use strict';
 
 /* ============================================================
-   Jogo do Cabo de Guerra — frontend (sem dependências)
-   - O professor informa o tema e a função /api/generate (na Vercel)
-     busca conteúdo (se houver chave de busca) e gera as perguntas.
-   - Sem chave de IA, o jogo oferece o modo demonstração abaixo.
+   Cabo de Guerra das Palavras — frontend (sem dependências)
+   - Online: o professor informa o tema e a função /api/generate
+     (na Vercel) busca conteúdo e gera as perguntas com IA.
+   - Offline: bancos de perguntas prontos, baixados do Google
+     Sheets e partidas da IA salvas ficam em localStorage e
+     funcionam sem internet (o app em si é cacheado pelo sw.js).
+   - Sem chave de IA, o jogo oferece o banco de demonstração.
    ============================================================ */
 
 const IDEAS = [
@@ -37,8 +40,126 @@ const DEMO_QUESTIONS = [
   { question: "'Snake' significa peixe.", type: 'boolean', options: ['Verdadeiro', 'Falso'], correctIndex: 1, explanation: "Não: 'snake' é cobra. Peixe é 'fish'." }
 ];
 
+/* Bancos prontos (offline, sem IA): perguntas escritas à mão para
+   aulas de inglês. O banco de animais é a demonstração original. */
+function mc(question, options, correctIndex, explanation) {
+  return { question, type: 'multiple', options, correctIndex, explanation };
+}
+function vf(question, isTrue, explanation) {
+  return { question, type: 'boolean', options: ['Verdadeiro', 'Falso'], correctIndex: isTrue ? 0 : 1, explanation };
+}
+
+const BUILTIN_BANKS = [
+  {
+    id: 'pronto-animais-demo',
+    name: 'Animais em inglês (demonstração)',
+    topic: 'Animais em inglês (demonstração)',
+    grade: '4º ao 5º ano (9–11 anos)',
+    difficulty: 'facil',
+    origin: 'pronto',
+    demo: true,
+    questions: DEMO_QUESTIONS
+  },
+  {
+    id: 'pronto-frutas-comidas',
+    name: 'Frutas e comidas em inglês',
+    topic: 'Frutas e comidas em inglês',
+    grade: '4º ao 5º ano (9–11 anos)',
+    difficulty: 'facil',
+    origin: 'pronto',
+    demo: false,
+    questions: [
+      mc("Como se diz 'maçã' em inglês?", ['Apple', 'Banana', 'Orange', 'Lemon'], 0, "Maçã em inglês é 'apple'."),
+      mc("Como se diz 'laranja' (a fruta) em inglês?", ['Grape', 'Orange', 'Peach', 'Pear'], 1, "Laranja em inglês é 'orange', igual ao nome da cor."),
+      mc("Como se diz 'limão' em inglês?", ['Lemon', 'Melon', 'Mango', 'Cherry'], 0, "Limão em inglês é 'lemon'."),
+      mc("Como se diz 'morango' em inglês?", ['Cherry', 'Strawberry', 'Watermelon', 'Pineapple'], 1, "Morango em inglês é 'strawberry'."),
+      mc("Como se diz 'uva' em inglês?", ['Pear', 'Lemon', 'Grape', 'Apple'], 2, "Uva em inglês é 'grape'."),
+      vf("'Banana' em inglês também é banana.", true, 'Isso mesmo: banana se escreve igual em inglês, só muda a pronúncia.'),
+      mc("Como se diz 'pão' em inglês?", ['Cake', 'Bread', 'Cheese', 'Butter'], 1, "Pão em inglês é 'bread'."),
+      mc("Como se diz 'queijo' em inglês?", ['Milk', 'Egg', 'Cheese', 'Rice'], 2, "Queijo em inglês é 'cheese'."),
+      mc("Como se diz 'leite' em inglês?", ['Water', 'Juice', 'Milk', 'Coffee'], 2, "Leite em inglês é 'milk'."),
+      mc("Como se diz 'ovo' em inglês?", ['Egg', 'Fish', 'Chicken', 'Soup'], 0, "Ovo em inglês é 'egg'."),
+      mc("Como se diz 'arroz' em inglês?", ['Beans', 'Rice', 'Pasta', 'Salad'], 1, "Arroz em inglês é 'rice'."),
+      vf("'Egg' significa queijo.", false, "Não: 'egg' é ovo. Queijo é 'cheese'.")
+    ]
+  },
+  {
+    id: 'pronto-cores-numeros',
+    name: 'Cores e números em inglês',
+    topic: 'Cores e números em inglês',
+    grade: '1º ao 3º ano (6–9 anos)',
+    difficulty: 'facil',
+    origin: 'pronto',
+    demo: false,
+    questions: [
+      mc("Como se diz 'vermelho' em inglês?", ['Blue', 'Red', 'Green', 'Yellow'], 1, "Vermelho em inglês é 'red'."),
+      mc("Como se diz 'azul' em inglês?", ['Blue', 'Black', 'White', 'Pink'], 0, "Azul em inglês é 'blue'."),
+      mc("Como se diz 'verde' em inglês?", ['Orange', 'Purple', 'Green', 'Brown'], 2, "Verde em inglês é 'green'."),
+      mc("Como se diz 'amarelo' em inglês?", ['Yellow', 'Gray', 'Red', 'Blue'], 0, "Amarelo em inglês é 'yellow'."),
+      mc("Como se diz 'preto' em inglês?", ['White', 'Black', 'Pink', 'Green'], 1, "Preto em inglês é 'black'."),
+      mc("Como se diz 'branco' em inglês?", ['Black', 'Yellow', 'White', 'Orange'], 2, "Branco em inglês é 'white'."),
+      vf("'Pink' significa rosa.", true, "Sim! 'Pink' é rosa em inglês."),
+      mc("Como se diz o número 7 em inglês?", ['Six', 'Seven', 'Eight', 'Nine'], 1, "Sete em inglês é 'seven'."),
+      mc("Como se diz o número 10 em inglês?", ['Ten', 'Two', 'Twelve', 'Twenty'], 0, "Dez em inglês é 'ten'."),
+      mc("Como se diz o número 12 em inglês?", ['Twenty', 'Eleven', 'Twelve', 'Ten'], 2, "Doze em inglês é 'twelve'."),
+      mc("Como se diz o número 20 em inglês?", ['Twelve', 'Twenty', 'Two', 'Thirty'], 1, "Vinte em inglês é 'twenty'."),
+      vf("'Brown' significa roxo.", false, "Não: 'brown' é marrom. Roxo é 'purple'.")
+    ]
+  },
+  {
+    id: 'pronto-objetos-escola',
+    name: 'Objetos da escola em inglês',
+    topic: 'Objetos da escola em inglês',
+    grade: '4º ao 5º ano (9–11 anos)',
+    difficulty: 'facil',
+    origin: 'pronto',
+    demo: false,
+    questions: [
+      mc("Como se diz 'livro' em inglês?", ['Book', 'Notebook', 'Pencil', 'Bag'], 0, "Livro em inglês é 'book'."),
+      mc("Como se diz 'lápis' em inglês?", ['Pen', 'Pencil', 'Ruler', 'Eraser'], 1, "Lápis em inglês é 'pencil'. Caneta é 'pen'."),
+      mc("Como se diz 'caderno' em inglês?", ['Book', 'Desk', 'Notebook', 'Chair'], 2, "Caderno em inglês é 'notebook'."),
+      mc("Como se diz 'mochila' em inglês?", ['School bag', 'Pencil case', 'Book', 'Door'], 0, "Mochila escolar em inglês é 'school bag' (ou 'backpack')."),
+      mc("Como se diz 'professor' ou 'professora' em inglês?", ['Student', 'Teacher', 'Friend', 'Principal'], 1, "Professor(a) em inglês é 'teacher'."),
+      mc("Como se diz 'aluno' ou 'aluna' em inglês?", ['Teacher', 'Student', 'Baby', 'Sister'], 1, "Aluno(a) em inglês é 'student'."),
+      mc("Como se diz 'cadeira' em inglês?", ['Table', 'Chair', 'Desk', 'Window'], 1, "Cadeira em inglês é 'chair'."),
+      mc("Como se diz 'régua' em inglês?", ['Eraser', 'Glue', 'Ruler', 'Scissors'], 2, "Régua em inglês é 'ruler'."),
+      mc("Como se diz 'borracha' (de apagar) em inglês?", ['Eraser', 'Pencil', 'Paper', 'Map'], 0, "Borracha de apagar em inglês é 'eraser'."),
+      mc("Como se diz 'tesoura' em inglês?", ['Glue', 'Scissors', 'Ruler', 'Pen'], 1, "Tesoura em inglês é 'scissors'."),
+      vf("'Board' pode ser a lousa/quadro da sala.", true, "Sim! Na sala de aula, 'board' é a lousa ou quadro."),
+      vf("'Pen' significa tesoura.", false, "Não: 'pen' é caneta. Tesoura é 'scissors'.")
+    ]
+  },
+  {
+    id: 'pronto-familia',
+    name: 'Família e pessoas em inglês',
+    topic: 'Família e pessoas em inglês',
+    grade: '4º ao 5º ano (9–11 anos)',
+    difficulty: 'facil',
+    origin: 'pronto',
+    demo: false,
+    questions: [
+      mc("Como se diz 'mãe' em inglês?", ['Mother', 'Father', 'Sister', 'Aunt'], 0, "Mãe em inglês é 'mother' (no dia a dia, 'mom')."),
+      mc("Como se diz 'pai' em inglês?", ['Brother', 'Father', 'Uncle', 'Son'], 1, "Pai em inglês é 'father' (no dia a dia, 'dad')."),
+      mc("Como se diz 'irmã' em inglês?", ['Brother', 'Cousin', 'Sister', 'Daughter'], 2, "Irmã em inglês é 'sister'."),
+      mc("Como se diz 'irmão' em inglês?", ['Brother', 'Sister', 'Father', 'Friend'], 0, "Irmão em inglês é 'brother'."),
+      mc("Como se diz 'avó' em inglês?", ['Grandfather', 'Grandmother', 'Mother', 'Aunt'], 1, "Avó em inglês é 'grandmother' (ou 'grandma')."),
+      mc("Como se diz 'avô' em inglês?", ['Grandmother', 'Uncle', 'Grandfather', 'Father'], 2, "Avô em inglês é 'grandfather' (ou 'grandpa')."),
+      mc("Como se diz 'bebê' em inglês?", ['Baby', 'Child', 'Boy', 'Girl'], 0, "Bebê em inglês é 'baby'."),
+      mc("Como se diz 'família' em inglês?", ['House', 'Family', 'People', 'Home'], 1, "Família em inglês é 'family'."),
+      mc("Como se diz 'amigo' ou 'amiga' em inglês?", ['Teacher', 'Student', 'Friend', 'Cousin'], 2, "Amigo(a) em inglês é 'friend'."),
+      mc("Como se diz 'crianças' em inglês?", ['Child', 'Children', 'Babies', 'People'], 1, "Crianças em inglês é 'children'. Uma criança é 'child'."),
+      vf("'Son' significa filho.", true, "Sim! 'Son' é filho em inglês."),
+      vf("'Daughter' significa mãe.", false, "Não: 'daughter' é filha. Mãe é 'mother'.")
+    ]
+  }
+];
+
 const SAVED_KEY = 'caboDeGuerra.partidasSalvas.v1';
+const BANKS_KEY = 'caboDeGuerra.bancosOffline.v1';
 const MUTE_KEY = 'caboDeGuerra.mudo.v1';
+const MAX_IMPORTED_BANKS = 40;
+const MAX_QUESTIONS_PER_BANK = 200;
+const MAX_BANKS_STORAGE_CHARS = 2000000;
 const ROPE_LIMIT = 6;
 const LOCK_MS = 3000;
 
@@ -51,7 +172,10 @@ const els = {
   blueNameInput: $('blueNameInput'), redNameInput: $('redNameInput'),
   generateBtn: $('generateBtn'), generateBtnText: $('generateBtnText'),
   setupStatus: $('setupStatus'), demoOffer: $('demoOffer'), demoOfferText: $('demoOfferText'), demoBtn: $('demoBtn'),
-  ideaChips: $('ideaChips'), savedCard: $('savedCard'), savedList: $('savedList'),
+  ideaChips: $('ideaChips'), bankCard: $('bankCard'), bankList: $('bankList'), bankStatus: $('bankStatus'),
+  sheetsForm: $('sheetsForm'), sheetUrlInput: $('sheetUrlInput'), sheetNameInput: $('sheetNameInput'),
+  bankNameInput: $('bankNameInput'), importSheetBtn: $('importSheetBtn'), sheetStatus: $('sheetStatus'),
+  connectionBadge: $('connectionBadge'), offlineNotice: $('offlineNotice'), installBtn: $('installBtn'),
   muteBtn: $('muteBtn'),
   gameTopic: $('gameTopic'), gameMeta: $('gameMeta'),
   pauseBtn: $('pauseBtn'), skipBtn: $('skipBtn'), endBtn: $('endBtn'),
@@ -73,7 +197,7 @@ const els = {
 };
 
 const state = {
-  topic: '', grade: '', difficulty: 'media', demo: false,
+  topic: '', grade: '', difficulty: 'media', demo: false, sourceLabel: '', bankNotice: '',
   questions: [], sources: [],
   teamNames: { blue: 'Time Azul', red: 'Time Vermelho' },
   timePerRound: 30,
@@ -167,7 +291,11 @@ function loadSaved() {
   try {
     const raw = localStorage.getItem(SAVED_KEY);
     const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list.filter((g) => g && Array.isArray(g.questions) && g.questions.length) : [];
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((g) => g && Array.isArray(g.questions))
+      .map((g) => Object.assign({}, g, { questions: g.questions.map(validateQuestion).filter(Boolean) }))
+      .filter((g) => g.questions.length);
   } catch (e) { return []; }
 }
 
@@ -176,51 +304,724 @@ function saveGame(game) {
     const list = loadSaved().filter((g) => g.id !== game.id);
     list.unshift(game);
     localStorage.setItem(SAVED_KEY, JSON.stringify(list.slice(0, 12)));
-  } catch (e) { /* armazenamento cheio/indisponível: o jogo continua */ }
+    return true;
+  } catch (e) {
+    return false; // armazenamento cheio/indisponível: o jogo continua sem salvar
+  }
 }
 
-function renderSaved() {
-  const list = loadSaved();
-  els.savedCard.hidden = list.length === 0;
-  els.savedList.innerHTML = '';
-  list.forEach((game) => {
+/* ============================================================
+   Banco de perguntas offline + Google Sheets
+   As funções entre __PURE_START__ e __PURE_END__ não usam DOM
+   nem localStorage, para poderem ser testadas isoladamente.
+   ============================================================ */
+
+/* __PURE_START__ */
+
+function normalizeKey(value) {
+  return String(value == null ? '' : value)
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function slugify(value) {
+  return normalizeKey(value).replace(/\s+/g, '-').slice(0, 60) || 'banco';
+}
+
+function hashString(value) {
+  let hash = 0;
+  const text = String(value || '');
+  for (let i = 0; i < text.length; i++) {
+    hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash).toString(36);
+}
+
+/* Parser CSV robusto: aspas, vírgulas/quebras dentro de células,
+   CRLF, BOM e delimitador , ; ou tab (detectado na 1ª linha). */
+function parseCsv(text) {
+  const input = String(text == null ? '' : text).replace(/^﻿/, '');
+  if (!input.trim()) return [];
+
+  const firstLineEnd = input.search(/\r\n|\r|\n/);
+  const firstLine = firstLineEnd === -1 ? input : input.slice(0, firstLineEnd);
+  const counts = { ',': 0, ';': 0, '\t': 0 };
+  let inQuotes = false;
+  for (let i = 0; i < firstLine.length; i++) {
+    const ch = firstLine[i];
+    if (ch === '"') inQuotes = !inQuotes;
+    else if (!inQuotes && Object.prototype.hasOwnProperty.call(counts, ch)) counts[ch]++;
+  }
+  let delimiter = ',';
+  if (counts[';'] > counts[delimiter]) delimiter = ';';
+  if (counts['\t'] > counts[delimiter]) delimiter = '\t';
+
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+
+  function endCell() { row.push(cell); cell = ''; }
+  function endRow() { endCell(); rows.push(row); row = []; }
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (input[i + 1] === '"') { cell += '"'; i++; }
+        else quoted = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"' && cell === '') {
+      quoted = true;
+    } else if (ch === delimiter) {
+      endCell();
+    } else if (ch === '\r') {
+      if (input[i + 1] === '\n') i++;
+      endRow();
+    } else if (ch === '\n') {
+      endRow();
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell !== '' || row.length) endRow();
+  return rows;
+}
+
+const HEADER_ALIASES = {
+  banco: ['banco', 'bank', 'nome do banco', 'grupo', 'conjunto', 'lista'],
+  tema: ['tema', 'subject', 'topico', 'assunto', 'theme'],
+  turma: ['turma', 'serie', 'grade', 'faixa etaria', 'ano', 'nivel escolar'],
+  dificuldade: ['dificuldade', 'difficulty', 'nivel'],
+  pergunta: ['pergunta', 'question', 'questao', 'enunciado'],
+  tipo: ['tipo', 'type', 'formato'],
+  alternativa_a: ['alternativa a', 'opcao a', 'option a', 'alternative a', 'a', 'alternativa 1', 'opcao 1'],
+  alternativa_b: ['alternativa b', 'opcao b', 'option b', 'alternative b', 'b', 'alternativa 2', 'opcao 2'],
+  alternativa_c: ['alternativa c', 'opcao c', 'option c', 'alternative c', 'c', 'alternativa 3', 'opcao 3'],
+  alternativa_d: ['alternativa d', 'opcao d', 'option d', 'alternative d', 'd', 'alternativa 4', 'opcao 4'],
+  resposta_correta: ['resposta correta', 'resposta', 'correta', 'answer', 'correct answer', 'gabarito'],
+  explicacao: ['explicacao', 'explanation', 'comentario', 'justificativa', 'feedback']
+};
+
+function mapHeaders(headerRow) {
+  const map = {};
+  (headerRow || []).forEach((header, index) => {
+    const key = normalizeKey(header);
+    if (!key) return;
+    Object.keys(HEADER_ALIASES).forEach((field) => {
+      if (map[field] === undefined && HEADER_ALIASES[field].includes(key)) {
+        map[field] = index;
+      }
+    });
+  });
+  return map;
+}
+
+function parseBooleanAnswer(value) {
+  const key = normalizeKey(value);
+  if (['verdadeiro', 'v', 'true', 't', 'sim', 'yes'].includes(key)) return true;
+  if (['falso', 'f', 'false', 'nao', 'no'].includes(key)) return false;
+  return null;
+}
+
+function normalizeDifficulty(value) {
+  const key = normalizeKey(value);
+  if (key.startsWith('facil') || key === 'easy') return 'facil';
+  if (key.startsWith('dificil') || key === 'hard') return 'dificil';
+  return 'media';
+}
+
+function validateQuestion(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const question = String(raw.question || '').trim();
+  if (!question || question.length > 500) return null;
+  const type = raw.type === 'boolean' ? 'boolean' : 'multiple';
+  let options = Array.isArray(raw.options)
+    ? raw.options.map((o) => String(o == null ? '' : o).trim()).filter(Boolean)
+    : [];
+  let correctIndex = Number(raw.correctIndex);
+  if (type === 'boolean') {
+    if (correctIndex !== 0 && correctIndex !== 1) return null;
+    options = ['Verdadeiro', 'Falso'];
+  } else {
+    if (options.length < 2 || options.length > 4) return null;
+    if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= options.length) return null;
+    const seen = new Set(options.map(normalizeKey));
+    if (seen.size !== options.length) return null;
+  }
+  return {
+    question,
+    type,
+    options,
+    correctIndex,
+    explanation: String(raw.explanation || '').trim().slice(0, 600)
+  };
+}
+
+/*
+ * Converte as linhas do CSV em bancos.
+ * Colunas do modelo:
+ * banco | tema | turma | dificuldade | pergunta | tipo |
+ * alternativa_a..d | resposta_correta | explicacao
+ * Linhas com banco/tema diferentes viram bancos separados;
+ * linhas inválidas ou duplicadas são puladas e contadas.
+ */
+function rowsToBanks(rows, options) {
+  const opts = options || {};
+  const maxPerBank = opts.maxQuestionsPerBank || 200;
+  const cleanRows = (rows || []).filter((row) =>
+    Array.isArray(row) && row.some((cell) => String(cell == null ? '' : cell).trim() !== ''));
+  if (!cleanRows.length) {
+    return { banks: [], imported: 0, ignored: 0, fatal: 'A planilha está vazia.' };
+  }
+
+  const headers = mapHeaders(cleanRows[0]);
+  if (headers.pergunta === undefined || headers.resposta_correta === undefined) {
+    return {
+      banks: [], imported: 0, ignored: Math.max(0, cleanRows.length - 1),
+      fatal: 'Não encontrei as colunas “pergunta” e “resposta_correta” na primeira linha. Use o arquivo modelo-banco-perguntas.csv como base.'
+    };
+  }
+
+  const cell = (row, field) => {
+    const index = headers[field];
+    return index === undefined ? '' : String(row[index] == null ? '' : row[index]).trim();
+  };
+
+  const banksByKey = new Map();
+  let imported = 0;
+  let ignored = 0;
+
+  cleanRows.slice(1).forEach((row) => {
+    const questionText = cell(row, 'pergunta');
+    const answerText = cell(row, 'resposta_correta');
+    if (!questionText || !answerText) { ignored++; return; }
+
+    const typeKey = normalizeKey(cell(row, 'tipo'));
+    const alternatives = ['alternativa_a', 'alternativa_b', 'alternativa_c', 'alternativa_d']
+      .map((field, i) => ({ letter: 'ABCD'[i], text: cell(row, field) }))
+      .filter((alt) => alt.text !== '');
+
+    let type = 'multiple';
+    if (/verdadeiro|falso|boolean|true|false/.test(typeKey) || typeKey === 'vf' || typeKey === 'v f') {
+      type = 'boolean';
+    } else if (!typeKey && alternatives.length === 0 && parseBooleanAnswer(answerText) !== null) {
+      type = 'boolean';
+    }
+
+    let question = null;
+    if (type === 'boolean') {
+      const answer = parseBooleanAnswer(answerText);
+      if (answer === null) { ignored++; return; }
+      question = {
+        question: questionText,
+        type: 'boolean',
+        options: ['Verdadeiro', 'Falso'],
+        correctIndex: answer ? 0 : 1,
+        explanation: cell(row, 'explicacao')
+      };
+    } else {
+      if (alternatives.length < 2) { ignored++; return; }
+      let correctPos = -1;
+      const letter = answerText.trim().toUpperCase();
+      if (/^[A-D]$/.test(letter)) {
+        correctPos = alternatives.findIndex((alt) => alt.letter === letter);
+      }
+      if (correctPos === -1) {
+        const wanted = normalizeKey(answerText);
+        correctPos = alternatives.findIndex((alt) => normalizeKey(alt.text) === wanted);
+      }
+      if (correctPos === -1) { ignored++; return; }
+      question = {
+        question: questionText,
+        type: 'multiple',
+        options: alternatives.map((alt) => alt.text),
+        correctIndex: correctPos,
+        explanation: cell(row, 'explicacao')
+      };
+    }
+
+    question = validateQuestion(question);
+    if (!question) { ignored++; return; }
+
+    const bankName = cell(row, 'banco') || opts.defaultBankName || cell(row, 'tema') || 'Banco do Google Sheets';
+    const key = normalizeKey(bankName);
+    if (!banksByKey.has(key)) {
+      banksByKey.set(key, {
+        id: (opts.idPrefix || 'sheets') + '-' + slugify(bankName),
+        name: bankName,
+        topic: cell(row, 'tema') || bankName,
+        grade: cell(row, 'turma') || '',
+        difficulty: normalizeDifficulty(cell(row, 'dificuldade')),
+        origin: 'sheets',
+        demo: false,
+        questions: [],
+        source: opts.source || null,
+        syncedAt: opts.now || null,
+        _seen: new Set()
+      });
+    }
+    const bank = banksByKey.get(key);
+    if (!bank.topic && cell(row, 'tema')) bank.topic = cell(row, 'tema');
+    if (!bank.grade && cell(row, 'turma')) bank.grade = cell(row, 'turma');
+
+    const dedupeKey = normalizeKey(question.question);
+    if (bank._seen.has(dedupeKey) || bank.questions.length >= maxPerBank) {
+      ignored++;
+      return;
+    }
+    bank._seen.add(dedupeKey);
+    bank.questions.push(question);
+    imported++;
+  });
+
+  const banks = Array.from(banksByKey.values())
+    .filter((bank) => bank.questions.length > 0)
+    .map((bank) => {
+      const copy = Object.assign({}, bank);
+      delete copy._seen;
+      return copy;
+    });
+
+  return { banks, imported, ignored, fatal: null };
+}
+
+/*
+ * Aceita: link comum do Sheets, link com gid, ID puro da planilha
+ * ou link CSV já publicado (output=csv / tqx=out:csv / .csv).
+ */
+function extractSheetInfo(input, sheetName) {
+  const raw = String(input == null ? '' : input).trim();
+  const cleanSheetName = String(sheetName || '').trim();
+  if (!raw) {
+    const err = new Error('Cole o link da planilha do Google Sheets (ou o ID dela).');
+    err.code = 'INVALID_SHEET_LINK';
+    throw err;
+  }
+
+  if (/^https?:\/\//i.test(raw) &&
+      (/output=csv/i.test(raw) || /tqx=out(?::|%3a)csv/i.test(raw) || /\.csv($|\?)/i.test(raw))) {
+    return { kind: 'csv', url: raw, sheetName: cleanSheetName, original: raw };
+  }
+
+  if (/^[A-Za-z0-9_-]{20,}$/.test(raw)) {
+    return { kind: 'sheet', id: raw, gid: '', sheetName: cleanSheetName, original: raw };
+  }
+
+  let url = null;
+  try {
+    url = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw);
+  } catch (e) { url = null; }
+
+  if (url) {
+    const published = url.pathname.match(/\/spreadsheets\/d\/e\/([^/]+)/);
+    if (published) {
+      const csvUrl = url.origin + '/spreadsheets/d/e/' + published[1] + '/pub?output=csv';
+      return { kind: 'csv', url: csvUrl, sheetName: cleanSheetName, original: raw };
+    }
+    const match = url.pathname.match(/\/spreadsheets\/d\/([^/]+)/);
+    if (match && match[1] !== 'e') {
+      let gid = url.searchParams.get('gid') || '';
+      if (!gid && url.hash) {
+        const hashMatch = url.hash.match(/gid=([0-9]+)/);
+        if (hashMatch) gid = hashMatch[1];
+      }
+      return { kind: 'sheet', id: match[1], gid, sheetName: cleanSheetName, original: raw };
+    }
+  }
+
+  const err = new Error('Esse link não parece ser de uma planilha do Google Sheets. Copie o link pelo botão Compartilhar da planilha e cole aqui.');
+  err.code = 'INVALID_SHEET_LINK';
+  throw err;
+}
+
+function buildSheetCsvUrl(info) {
+  if (!info) return '';
+  if (info.kind === 'csv') return info.url;
+  const base = 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(info.id) + '/gviz/tq?tqx=out:csv';
+  if (info.sheetName) return base + '&sheet=' + encodeURIComponent(info.sheetName);
+  if (info.gid) return base + '&gid=' + encodeURIComponent(info.gid);
+  return base;
+}
+
+function looksLikeLoginHtml(text) {
+  const sample = String(text || '').trim().slice(0, 4000).toLowerCase();
+  return sample.startsWith('<!doctype html') || sample.startsWith('<html') ||
+    sample.includes('accounts.google.com') || sample.includes('servicelogin') ||
+    sample.includes('sign in - google accounts');
+}
+
+async function fetchSheetCsv(info, fetchImpl) {
+  const doFetch = fetchImpl || (typeof fetch !== 'undefined' ? fetch : null);
+  if (!doFetch) {
+    const err = new Error('Este navegador não conseguiu baixar a planilha.');
+    err.code = 'SHEET_FETCH_UNSUPPORTED';
+    throw err;
+  }
+  const url = buildSheetCsvUrl(info);
+  let response;
+  try {
+    response = await doFetch(url, { headers: { Accept: 'text/csv' } });
+  } catch (e) {
+    const err = new Error('Não consegui baixar a planilha. Confira sua conexão com a internet e tente de novo.');
+    err.code = 'SHEET_NETWORK_ERROR';
+    throw err;
+  }
+
+  const responseUrl = String((response && response.url) || '');
+  if (responseUrl.includes('accounts.google.com')) {
+    const err = new Error('A planilha não está compartilhada publicamente. No Google Sheets, clique em Compartilhar e mude para “Qualquer pessoa com o link” (Leitor), depois tente de novo.');
+    err.code = 'SHEET_NOT_PUBLIC';
+    throw err;
+  }
+
+  if (!response || !response.ok) {
+    const status = response ? response.status : 0;
+    let message;
+    if (status === 401 || status === 403) {
+      message = 'A planilha não está compartilhada publicamente. No Google Sheets, clique em Compartilhar e mude para “Qualquer pessoa com o link” (Leitor), depois tente de novo.';
+    } else if (status === 404) {
+      message = 'Planilha não encontrada. Confira se o link está completo e correto.';
+    } else if (status === 400) {
+      message = 'O Google recusou o pedido. Confira o nome da aba (se você informou um) e se a planilha está compartilhada como “Qualquer pessoa com o link”.';
+    } else {
+      message = 'O Google respondeu com erro' + (status ? ' (' + status + ')' : '') + ' ao baixar a planilha. Tente de novo em instantes.';
+    }
+    const err = new Error(message);
+    err.code = 'SHEET_HTTP_' + status;
+    throw err;
+  }
+
+  const text = await response.text();
+  if (looksLikeLoginHtml(text)) {
+    const err = new Error('A planilha não está compartilhada publicamente. No Google Sheets, clique em Compartilhar e mude para “Qualquer pessoa com o link” (Leitor), depois tente de novo.');
+    err.code = 'SHEET_NOT_PUBLIC';
+    throw err;
+  }
+  if (!String(text || '').trim()) {
+    const err = new Error('A aba baixada está vazia. Confira se você escolheu a aba certa da planilha.');
+    err.code = 'SHEET_EMPTY';
+    throw err;
+  }
+  return text;
+}
+
+/* __PURE_END__ */
+
+/* ---------------- bancos salvos neste aparelho ---------------- */
+
+function validateBank(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const questions = (Array.isArray(raw.questions) ? raw.questions : [])
+    .map(validateQuestion)
+    .filter(Boolean)
+    .slice(0, MAX_QUESTIONS_PER_BANK);
+  if (!questions.length) return null;
+  const name = String(raw.name || raw.topic || 'Banco sem nome').trim().slice(0, 120) || 'Banco sem nome';
+  return {
+    id: String(raw.id || ('banco-' + hashString(name))),
+    name,
+    topic: String(raw.topic || name).trim().slice(0, 160),
+    grade: String(raw.grade || '').trim().slice(0, 80),
+    difficulty: normalizeDifficulty(raw.difficulty),
+    origin: raw.origin === 'ia' ? 'ia' : 'sheets',
+    demo: false,
+    questions,
+    sources: Array.isArray(raw.sources) ? raw.sources : [],
+    source: raw.source && typeof raw.source === 'object' ? raw.source : null,
+    syncedAt: raw.syncedAt || raw.createdAt || null,
+    createdAt: raw.createdAt || null
+  };
+}
+
+function loadImportedBanks() {
+  try {
+    const raw = localStorage.getItem(BANKS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.map(validateBank).filter(Boolean) : [];
+  } catch (e) { return []; }
+}
+
+function saveImportedBanks(banks) {
+  const clean = (banks || []).map(validateBank).filter(Boolean).slice(0, MAX_IMPORTED_BANKS);
+  let serialized;
+  try {
+    serialized = JSON.stringify(clean);
+  } catch (e) {
+    return { ok: false, error: 'Não consegui preparar os bancos para salvar neste aparelho.' };
+  }
+  if (serialized.length > MAX_BANKS_STORAGE_CHARS) {
+    return { ok: false, error: 'Os bancos ficaram grandes demais para o armazenamento deste navegador. Apague um banco antigo e tente de novo.' };
+  }
+  try {
+    localStorage.setItem(BANKS_KEY, serialized);
+    return { ok: true, banks: clean };
+  } catch (e) {
+    return { ok: false, error: 'Não consegui salvar neste aparelho (armazenamento cheio ou bloqueado). Apague bancos antigos ou libere espaço e tente de novo.' };
+  }
+}
+
+function originLabel(bank) {
+  if (bank.demo) return 'Demonstração (pronto, sem IA)';
+  if (bank.origin === 'sheets') return 'Google Sheets';
+  if (bank.origin === 'ia') return 'Gerado com IA (salvo offline)';
+  return 'Pronto no jogo';
+}
+
+function allPlayableBanks() {
+  const savedAi = loadSaved()
+    .map((game) => validateBank({
+      id: 'ia-' + game.id,
+      name: game.topic,
+      topic: game.topic,
+      grade: game.grade,
+      difficulty: game.difficulty,
+      origin: 'ia',
+      questions: game.questions,
+      sources: game.sources || [],
+      createdAt: game.createdAt || null,
+      syncedAt: game.createdAt || null
+    }))
+    .filter(Boolean);
+  return BUILTIN_BANKS.concat(loadImportedBanks(), savedAi);
+}
+
+function setBankStatus(text, kind) {
+  els.bankStatus.textContent = text || '';
+  els.bankStatus.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function setSheetStatus(text, kind) {
+  els.sheetStatus.textContent = text || '';
+  els.sheetStatus.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function playBank(bank) {
+  const cfg = readSetup();
+  const questions = shuffle(bank.questions).slice(0, Math.min(cfg.count, bank.questions.length));
+  const notice = bank.questions.length < cfg.count
+    ? 'Este banco tem ' + bank.questions.length + ' perguntas, menos que as ' + cfg.count + ' escolhidas — a partida usa todas.'
+    : '';
+  setBankStatus(notice, notice ? 'error' : '');
+  setStatus('');
+  startGame({
+    topic: bank.topic || bank.name,
+    grade: bank.grade || cfg.grade,
+    difficulty: bank.difficulty || cfg.difficulty,
+    questions,
+    sources: bank.sources || [],
+    demo: Boolean(bank.demo),
+    sourceLabel: 'Banco offline: ' + originLabel(bank),
+    bankNotice: notice
+  });
+}
+
+function deleteBank(bank) {
+  if (bank.origin === 'ia') {
+    const savedId = bank.id.replace(/^ia-/, '');
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(loadSaved().filter((g) => g.id !== savedId)));
+    } catch (e) {
+      setBankStatus('Não consegui apagar neste aparelho (armazenamento bloqueado).', 'error');
+      return;
+    }
+  } else if (bank.origin === 'sheets') {
+    const result = saveImportedBanks(loadImportedBanks().filter((b) => b.id !== bank.id));
+    if (!result.ok) { setBankStatus(result.error, 'error'); return; }
+  } else {
+    return; // bancos prontos não podem ser apagados
+  }
+  setBankStatus('Banco “' + bank.name + '” apagado deste aparelho.');
+  renderBanks();
+}
+
+function mergeImportedBanks(newBanks) {
+  const existing = loadImportedBanks();
+  const newIds = new Set(newBanks.map((b) => b.id));
+  const merged = newBanks.concat(existing.filter((b) => !newIds.has(b.id)));
+  if (merged.length > MAX_IMPORTED_BANKS) {
+    return { ok: false, error: 'Limite de ' + MAX_IMPORTED_BANKS + ' bancos salvos atingido. Apague um banco antigo e tente de novo.' };
+  }
+  return saveImportedBanks(merged);
+}
+
+async function importSheetData(info, defaultBankName) {
+  const csvText = await fetchSheetCsv(info);
+  const rows = parseCsv(csvText);
+  const source = {
+    kind: info.kind,
+    id: info.id || '',
+    gid: info.gid || '',
+    sheetName: info.sheetName || '',
+    url: info.kind === 'csv' ? info.url : '',
+    original: info.original || ''
+  };
+  const idPrefix = 'sheets-' + hashString(info.id || info.url || info.original || 'planilha');
+  const result = rowsToBanks(rows, {
+    defaultBankName: String(defaultBankName || '').trim(),
+    idPrefix,
+    source,
+    now: new Date().toISOString(),
+    maxQuestionsPerBank: MAX_QUESTIONS_PER_BANK
+  });
+  if (result.fatal) {
+    const err = new Error(result.fatal);
+    err.code = 'SHEET_INVALID_FORMAT';
+    throw err;
+  }
+  if (!result.banks.length || result.imported === 0) {
+    const err = new Error('Não encontrei nenhuma pergunta válida nessa aba. Confira as colunas do modelo: pergunta, alternativas, resposta_correta e explicacao.');
+    err.code = 'SHEET_NO_VALID_QUESTIONS';
+    throw err;
+  }
+  const saved = mergeImportedBanks(result.banks);
+  if (!saved.ok) {
+    const err = new Error(saved.error);
+    err.code = 'BANKS_STORAGE_ERROR';
+    throw err;
+  }
+  return result;
+}
+
+function importSummaryText(result) {
+  const bankNames = result.banks.map((b) => '“' + b.name + '” (' + b.questions.length + ')').join(', ');
+  let text = 'Pronto! ' + result.imported + (result.imported === 1 ? ' pergunta importada' : ' perguntas importadas') +
+    ' em ' + result.banks.length + (result.banks.length === 1 ? ' banco' : ' bancos') + ': ' + bankNames + '.';
+  if (result.ignored > 0) {
+    text += ' ' + result.ignored + (result.ignored === 1 ? ' linha foi ignorada' : ' linhas foram ignoradas') +
+      ' (inválida, duplicada ou acima do limite por banco).';
+  }
+  text += ' Já pode jogar offline pela lista de bancos.';
+  return text;
+}
+
+async function handleSheetsImport(event) {
+  event.preventDefault();
+  if (!navigator.onLine) {
+    setSheetStatus('Você está offline. Conecte-se à internet para baixar a planilha — depois o banco fica salvo para jogar sem internet.', 'error');
+    return;
+  }
+  let info;
+  try {
+    info = extractSheetInfo(els.sheetUrlInput.value, els.sheetNameInput.value);
+  } catch (err) {
+    setSheetStatus(err.message, 'error');
+    els.sheetUrlInput.focus();
+    return;
+  }
+
+  els.importSheetBtn.disabled = true;
+  els.importSheetBtn.textContent = 'Baixando a planilha…';
+  setSheetStatus('Baixando as perguntas do Google Sheets…', 'loading');
+  try {
+    const result = await importSheetData(info, els.bankNameInput.value);
+    setSheetStatus(importSummaryText(result));
+    renderBanks();
+    els.bankCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (err) {
+    setSheetStatus(err && err.message ? err.message : 'Não consegui importar a planilha. Confira o link e o compartilhamento e tente de novo.', 'error');
+  } finally {
+    els.importSheetBtn.disabled = !navigator.onLine;
+    els.importSheetBtn.textContent = 'Baixar e salvar para jogar offline';
+  }
+}
+
+async function resyncBank(bank) {
+  if (!navigator.onLine) {
+    setBankStatus('Você está offline. Conecte-se à internet para atualizar o banco do Google Sheets.', 'error');
+    return;
+  }
+  if (!bank.source) {
+    setBankStatus('Não guardei o link desta planilha. Cole o link de novo no cartão do Google Sheets para atualizar.', 'error');
+    return;
+  }
+  setBankStatus('Atualizando “' + bank.name + '” a partir do Google Sheets…', 'loading');
+  try {
+    const info = {
+      kind: bank.source.kind || 'sheet',
+      id: bank.source.id || '',
+      gid: bank.source.gid || '',
+      sheetName: bank.source.sheetName || '',
+      url: bank.source.url || '',
+      original: bank.source.original || ''
+    };
+    const result = await importSheetData(info, bank.name);
+    setBankStatus(importSummaryText(result));
+    renderBanks();
+  } catch (err) {
+    setBankStatus(err && err.message ? err.message : 'Não consegui atualizar o banco. Confira a conexão e o compartilhamento da planilha.', 'error');
+  }
+}
+
+function renderBanks() {
+  const banks = allPlayableBanks();
+  els.bankList.innerHTML = '';
+  banks.forEach((bank) => {
     const li = document.createElement('li');
-    li.className = 'saved-item';
+    li.className = 'saved-item bank-item';
 
     const info = document.createElement('div');
+    info.className = 'bank-info';
     const title = document.createElement('strong');
-    title.textContent = game.topic;
+    title.textContent = bank.name;
     const meta = document.createElement('small');
-    const date = game.createdAt ? new Date(game.createdAt).toLocaleDateString('pt-BR') : '';
-    meta.textContent = [game.questions.length + ' perguntas', game.grade, date].filter(Boolean).join(' · ');
+    const parts = [
+      bank.questions.length + (bank.questions.length === 1 ? ' pergunta' : ' perguntas'),
+      originLabel(bank)
+    ];
+    if (bank.grade) parts.push(bank.grade);
+    if (bank.origin === 'sheets' && bank.syncedAt) {
+      parts.push('sincronizado em ' + new Date(bank.syncedAt).toLocaleString('pt-BR'));
+    } else if (bank.origin === 'ia' && bank.syncedAt) {
+      parts.push('gerado em ' + new Date(bank.syncedAt).toLocaleDateString('pt-BR'));
+    }
+    meta.textContent = parts.join(' · ');
     info.append(title, meta);
 
     const actions = document.createElement('div');
     actions.className = 'saved-actions';
+
     const play = document.createElement('button');
     play.type = 'button';
     play.className = 'secondary-btn';
-    play.textContent = 'Jogar';
-    play.addEventListener('click', () => {
-      startGame({
-        topic: game.topic, grade: game.grade, difficulty: game.difficulty,
-        questions: game.questions, sources: game.sources || [], demo: false
-      });
-    });
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'ghost-btn danger';
-    del.textContent = 'Apagar';
-    del.addEventListener('click', () => {
-      try {
-        localStorage.setItem(SAVED_KEY, JSON.stringify(loadSaved().filter((g) => g.id !== game.id)));
-      } catch (e) { /* ignora */ }
-      renderSaved();
-    });
-    actions.append(play, del);
+    play.textContent = 'Jogar offline';
+    play.addEventListener('click', () => playBank(bank));
+    actions.appendChild(play);
+
+    if (bank.origin === 'sheets') {
+      const sync = document.createElement('button');
+      sync.type = 'button';
+      sync.className = 'ghost-btn';
+      sync.textContent = 'Atualizar do Sheets';
+      sync.disabled = !navigator.onLine;
+      sync.title = navigator.onLine ? '' : 'Precisa de internet para atualizar';
+      sync.addEventListener('click', () => resyncBank(bank));
+      actions.appendChild(sync);
+    }
+
+    if (bank.origin === 'sheets' || bank.origin === 'ia') {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'ghost-btn danger';
+      del.textContent = 'Apagar';
+      del.addEventListener('click', () => deleteBank(bank));
+      actions.appendChild(del);
+    }
+
     li.append(info, actions);
-    els.savedList.appendChild(li);
+    els.bankList.appendChild(li);
   });
+}
+
+/* Compatibilidade: o restante do app chamava renderSaved(). */
+function renderSaved() {
+  renderBanks();
 }
 
 /* ---------------- tela do professor ---------------- */
@@ -261,6 +1062,12 @@ async function generateGame(event) {
   const cfg = readSetup();
   els.demoOffer.hidden = true;
 
+  if (!navigator.onLine) {
+    setStatus('Você está offline: a IA precisa de internet. Jogue com um banco da lista “Banco de perguntas (offline)” logo abaixo.', 'error');
+    els.bankCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+
   if (cfg.topic.length < 2) {
     setStatus('Escreva o tema da aula para gerar a partida. Ex.: “Animais em inglês”.', 'error');
     els.topicInput.focus();
@@ -295,7 +1102,7 @@ async function generateGame(event) {
       const code = data && ((data.error && data.error.code) || data.code);
       if (code === 'NO_AI_KEY') {
         setStatus('A IA ainda não foi configurada neste deploy (falta a chave de API na Vercel).', 'error');
-        offerDemo('A IA ainda não está configurada neste deploy, mas você pode testar o jogo agora com um banco de perguntas pronto (animais em inglês). A demonstração não foi gerada por IA. Depois de configurar a chave na Vercel e fazer redeploy, a geração passa a funcionar.');
+        offerDemo('A IA ainda não está configurada neste deploy, mas você pode jogar agora com os bancos prontos offline — ou baixar um banco do seu Google Sheets. A demonstração não foi gerada por IA. Depois de configurar a chave na Vercel e fazer redeploy, a geração passa a funcionar.');
         return;
       }
       const msg = data && data.error && data.error.message;
@@ -317,36 +1124,32 @@ async function generateGame(event) {
       questions: data.questions,
       sources: Array.isArray(data.sources) ? data.sources : []
     };
-    saveGame(game);
-    setStatus('');
-    startGame({ ...game, demo: false });
+    const savedOffline = saveGame(game);
+    setStatus(savedOffline ? '' : 'A partida foi gerada, mas não consegui salvá-la neste aparelho para jogar offline depois (armazenamento cheio ou bloqueado).');
+    startGame({
+      ...game,
+      demo: false,
+      sourceLabel: savedOffline ? 'Gerado com IA e salvo no banco offline' : 'Gerado com IA',
+      bankNotice: savedOffline ? '' : 'Esta partida não pôde ser salva neste aparelho para jogar offline depois.'
+    });
   } catch (err) {
     if (err && err.name === 'AbortError') {
       setStatus('A geração demorou demais e foi cancelada. Tente de novo, talvez com menos perguntas.', 'error');
     } else {
       // Ex.: index.html aberto direto do arquivo, sem a função serverless.
-      setStatus('Não consegui falar com o servidor do jogo. Se você abriu o arquivo direto no navegador, a geração por IA não funciona assim — use o link da Vercel ou rode com “npx vercel dev”.', 'error');
-      offerDemo('Enquanto isso, você pode testar o jogo com o banco de demonstração (animais em inglês). A demonstração não foi gerada por IA.');
+      setStatus('Não consegui falar com o servidor do jogo. Se você abriu o arquivo direto no navegador, a geração por IA não funciona assim — use o link da Vercel ou rode com “npx vercel dev”. Os bancos offline continuam disponíveis abaixo.', 'error');
+      offerDemo('Enquanto isso, você pode jogar com os bancos prontos offline. A demonstração não foi gerada por IA.');
     }
   } finally {
     clearTimeout(timeoutId);
-    els.generateBtn.disabled = false;
-    els.generateBtnText.textContent = 'Gerar partida com IA';
+    updateConnection();
+    if (navigator.onLine) els.generateBtnText.textContent = 'Gerar partida com IA';
   }
 }
 
 function startDemo() {
-  const cfg = readSetup();
-  const questions = shuffle(DEMO_QUESTIONS).slice(0, Math.min(cfg.count, DEMO_QUESTIONS.length));
-  setStatus('');
-  startGame({
-    topic: 'Animais em inglês (demonstração)',
-    grade: cfg.grade,
-    difficulty: cfg.difficulty,
-    questions,
-    sources: [],
-    demo: true
-  });
+  const demoBank = BUILTIN_BANKS.find((bank) => bank.demo) || BUILTIN_BANKS[0];
+  playBank(demoBank);
 }
 
 /* ---------------- jogo ---------------- */
@@ -372,6 +1175,8 @@ function startGame(game) {
   state.grade = game.grade || cfg.grade;
   state.difficulty = game.difficulty || cfg.difficulty;
   state.demo = Boolean(game.demo);
+  state.sourceLabel = game.sourceLabel || '';
+  state.bankNotice = game.bankNotice || '';
   state.questions = game.questions;
   state.sources = game.sources || [];
   state.teamNames = { blue: cfg.blueName, red: cfg.redName };
@@ -400,8 +1205,13 @@ function resetMatch() {
 function updateScoreboard() {
   els.gameTopic.textContent = state.topic;
   const diffLabel = { facil: 'Fácil', media: 'Média', dificil: 'Difícil' }[state.difficulty] || state.difficulty;
-  els.gameMeta.textContent = [state.grade, 'Dificuldade: ' + diffLabel, state.demo ? 'Modo demonstração (perguntas prontas, sem IA)' : '']
-    .filter(Boolean).join(' · ');
+  els.gameMeta.textContent = [
+    state.grade,
+    'Dificuldade: ' + diffLabel,
+    state.sourceLabel,
+    state.demo && !state.sourceLabel ? 'Modo demonstração (perguntas prontas, sem IA)' : '',
+    state.bankNotice
+  ].filter(Boolean).join(' · ');
   els.blueScoreName.textContent = state.teamNames.blue;
   els.redScoreName.textContent = state.teamNames.red;
   els.bluePanelName.textContent = state.teamNames.blue;
@@ -721,9 +1531,54 @@ els.newThemeBtn.addEventListener('click', () => {
   els.topicInput.focus();
 });
 
-/* ---------------- início ---------------- */
+/* ---------------- conexão, PWA e início ---------------- */
+
+function updateConnection() {
+  const online = navigator.onLine;
+  els.connectionBadge.textContent = online ? 'Online' : 'Offline';
+  els.connectionBadge.className = 'connection-badge ' + (online ? 'online' : 'offline');
+  els.offlineNotice.hidden = online;
+  els.generateBtn.disabled = !online;
+  els.generateBtnText.textContent = online
+    ? 'Gerar partida com IA'
+    : 'Gerar com IA (precisa de internet)';
+  els.importSheetBtn.disabled = !online;
+  els.importSheetBtn.textContent = online
+    ? 'Baixar e salvar para jogar offline'
+    : 'Baixar do Sheets (precisa de internet)';
+  renderBanks();
+}
+
+window.addEventListener('online', updateConnection);
+window.addEventListener('offline', updateConnection);
+
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  els.installBtn.hidden = false;
+});
+els.installBtn.addEventListener('click', async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  try { await deferredInstallPrompt.userChoice; } catch (e) { /* usuário fechou */ }
+  deferredInstallPrompt = null;
+  els.installBtn.hidden = true;
+});
+
+if ('serviceWorker' in navigator &&
+    (window.location.protocol === 'https:' || window.location.hostname === 'localhost' ||
+     window.location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {
+      /* sem service worker o jogo online continua funcionando;
+         o modo offline completo depende dele */
+    });
+  });
+}
 
 els.setupForm.addEventListener('submit', generateGame);
+els.sheetsForm.addEventListener('submit', handleSheetsImport);
 els.demoBtn.addEventListener('click', startDemo);
 els.muteBtn.addEventListener('click', () => {
   muted = !muted;
@@ -732,5 +1587,5 @@ els.muteBtn.addEventListener('click', () => {
 });
 
 renderIdeas();
-renderSaved();
 updateMuteBtn();
+updateConnection();

@@ -2,7 +2,7 @@
 
 Jogo educacional em **tela dividida** para a sala de aula: o professor informa o **tema da aula (subject)**, a IA busca o conteúdo e monta as perguntas, e os alunos aprendem brincando de cabo de guerra — Time Azul contra Time Vermelho, na mesma tela/lousa.
 
-Não precisa instalar nada para os alunos: é só abrir o link público do deploy na Vercel no computador ligado à lousa/projetor.
+Não precisa instalar nada para os alunos: é só abrir o link público do deploy na Vercel no computador ligado à lousa/projetor. E, depois de abrir uma vez com internet, o jogo também funciona **offline**, com bancos de perguntas prontos ou baixados do seu Google Sheets (veja “Jogar sem internet” abaixo).
 
 ## Como jogar
 
@@ -18,9 +18,53 @@ Não precisa instalar nada para os alunos: é só abrir o link público do deplo
    - **explicação curta** depois de cada rodada — o professor lê com a turma e clica em “Próxima rodada” quando quiser.
 7. Controles do professor durante a partida: **pausar/continuar**, **pular pergunta**, **encerrar partida** e ligar/desligar o som.
 8. No fim: troféu, confete, **revisão de todas as perguntas** com resposta certa e explicação (e as fontes consultadas, quando houver), **revanche com troca de lados** e botão para um novo tema.
-9. As partidas geradas ficam **salvas no navegador** (`localStorage`) e podem ser rejogadas sem chamar a IA de novo — útil para outra turma com o mesmo tema.
+9. As partidas geradas ficam **salvas no navegador** (`localStorage`) e aparecem no **banco de perguntas (offline)**, para rejogar sem chamar a IA de novo — útil para outra turma com o mesmo tema, inclusive sem internet.
 
 > **Modo demonstração:** se a chave de IA ainda não estiver configurada, o jogo oferece uma partida de demonstração com perguntas prontas (animais em inglês). Ela serve para testar o deploy e **não** é gerada por IA.
+
+## Jogar sem internet (Google Sheets + offline)
+
+Além da IA, o jogo tem um **banco de perguntas offline**: bancos prontos de inglês (animais/demonstração, frutas e comidas, cores e números, objetos da escola, família), bancos baixados do seu **Google Sheets** e as partidas que a IA já gerou e ficaram salvas no aparelho. Tudo isso joga **sem IA e sem internet**, com as mesmas dinâmicas (tela dividida, pergunta dourada, sequência, trava de 3 segundos, revisão).
+
+### Preparar o aparelho (uma vez, com internet)
+
+1. Abra o link do jogo na Vercel **uma vez com internet** no notebook/celular que vai para a sala. O jogo fica salvo no aparelho (é um PWA: dá para **instalar** pelo botão “Instalar o jogo”, quando o navegador oferecer, ou pelo menu do navegador).
+2. Baixe os bancos do Google Sheets que você quiser usar (passo a passo abaixo), ainda com internet.
+3. Na escola, mesmo sem internet, abra o jogo instalado (ou o link, que abre da cópia salva) e escolha o banco no cartão **“Banco de perguntas (offline)”**. O selo no topo mostra **Online/Offline**; offline, o botão da IA fica desabilitado e o banco local continua funcionando.
+
+> O primeiro acesso em cada aparelho precisa de internet (ou de transferir os arquivos). Um banco de dados só na nuvem não abriria o jogo sem rede — por isso a cópia local no aparelho é a parte que garante a aula offline.
+
+### Preparar a planilha no Google Sheets
+
+1. Baixe o arquivo [`modelo-banco-perguntas.csv`](modelo-banco-perguntas.csv) (também há um link para ele dentro do jogo).
+2. No Google Sheets, crie uma planilha nova e importe o modelo (**Arquivo → Importar → Fazer upload**, substituindo a planilha), ou copie as colunas dele para uma aba sua.
+3. Edite e acrescente perguntas. As colunas são:
+
+   | Coluna | Para quê |
+   | --- | --- |
+   | `banco` | Nome do banco. Linhas com nomes diferentes viram **bancos separados** na importação. |
+   | `tema` | Tema/subject do banco (aparece como título da partida). |
+   | `turma` | Turma/faixa etária (texto livre, opcional). |
+   | `dificuldade` | `facil`, `media` ou `dificil` (opcional). |
+   | `pergunta` | O enunciado da pergunta. **Obrigatório.** |
+   | `tipo` | `multipla_escolha` ou `verdadeiro_falso`. |
+   | `alternativa_a` … `alternativa_d` | As alternativas (pelo menos 2 na múltipla escolha; deixe em branco no verdadeiro/falso). |
+   | `resposta_correta` | A **letra** da alternativa certa (`A`–`D`) **ou o texto exato** dela. No verdadeiro/falso: `Verdadeiro`/`Falso` (aceita também `V`/`F` e `True`/`False`). **Obrigatório.** |
+   | `explicacao` | Explicação curta mostrada depois da rodada. |
+
+   Linhas inválidas ou duplicadas são puladas na importação, e o jogo avisa quantas entraram e quantas foram ignoradas — uma linha errada não derruba o banco inteiro. Os cabeçalhos também são aceitos em inglês e sem acento (ex.: `question`, `option a`, `correct answer`).
+
+4. Compartilhe a planilha: botão **Compartilhar** → acesso geral **“Qualquer pessoa com o link”** → função **Leitor**. Não precisa de chave de API nem de login no jogo.
+5. No jogo, no cartão **“Trazer perguntas do Google Sheets”**, cole o link da planilha (nome da aba e nome do banco são opcionais) e clique em **“Baixar e salvar para jogar offline”**. O banco fica salvo neste aparelho, com a data da sincronização.
+6. Mudou a planilha depois? Com internet, clique em **“Atualizar do Sheets”** ao lado do banco para baixar a versão nova. Bancos importados e partidas da IA salvas podem ser apagados da lista; os bancos prontos, não.
+
+### Limitações honestas do modo offline
+
+- **Primeiro acesso precisa de internet** em cada aparelho, para o jogo e os bancos ficarem salvos nele.
+- **Limpar os dados do navegador apaga os bancos locais** daquele aparelho (os prontos continuam, pois fazem parte do jogo). A planilha no Google Sheets continua sendo seu backup: é só baixar de novo.
+- **Quem tiver o link da planilha vê as perguntas e as respostas**, porque ela fica compartilhada como “qualquer pessoa com o link”. Não coloque dados pessoais de alunos na planilha e compartilhe o link só com quem deve ver o conteúdo.
+- **Cada aparelho tem sua cópia**: baixar um banco no notebook não o coloca automaticamente no celular. Baixe em cada aparelho que for usar (ou gere com IA num aparelho e baixe a planilha no outro).
+- A geração com IA e a atualização do Sheets **sempre precisam de internet**; offline, só os bancos já salvos funcionam.
 
 ## Passo a passo: GitHub + Vercel
 
@@ -36,7 +80,7 @@ Não precisa instalar nada para os alunos: é só abrir o link público do deplo
 
 1. Extraia o zip do projeto numa pasta.
 2. No repositório, clique em **Add file → Upload files**.
-3. Arraste **todo o conteúdo** da pasta (não a pasta em si): `index.html`, `styles.css`, `app.js`, a pasta `api`, `package.json`, `vercel.json`, `.gitignore`, `.env.example` e este `README.md`.
+3. Arraste **todo o conteúdo** da pasta (não a pasta em si): `index.html`, `styles.css`, `app.js`, `sw.js`, `manifest.webmanifest`, `icon.svg`, `modelo-banco-perguntas.csv`, a pasta `api`, `package.json`, `vercel.json`, `.gitignore`, `.env.example` e este `README.md`.
    - Atenção: arquivos que começam com ponto (`.gitignore`, `.env.example`) às vezes ficam ocultos no gerenciador de arquivos. Se não conseguir arrastá-los, crie-os pelo botão **Add file → Create new file** colando o conteúdo. O `.gitignore` é importante para nunca subir chaves por acidente.
 4. Clique em **Commit changes**.
 
@@ -110,7 +154,7 @@ npx vercel dev
 
 Isso sobe o site e a função `api/generate.js` juntos (a Vercel CLI pode pedir login na primeira vez). Abra o endereço local que o comando mostrar.
 
-> Abrir o `index.html` direto no navegador (duplo clique) mostra a tela e permite **só o modo demonstração**: sem servidor, não há como chamar a IA com segurança — a chave nunca pode ficar no navegador dos alunos.
+> Abrir o `index.html` direto no navegador (duplo clique) mostra a tela e permite os **bancos prontos offline**, mas não a IA nem o modo offline completo: sem servidor não há como chamar a IA com segurança (a chave nunca pode ficar no navegador dos alunos), e o service worker que guarda o jogo no aparelho só funciona em `https://` ou `localhost`. Para testar o offline de verdade, use o link da Vercel ou `npx vercel dev`, abra uma vez com internet e depois desligue a rede e recarregue.
 
 ## Estrutura de arquivos
 
@@ -118,7 +162,11 @@ Isso sobe o site e a função `api/generate.js` juntos (a Vercel CLI pode pedir 
 .
 ├── index.html        # telas do professor, do jogo e do fim de partida
 ├── styles.css        # visual (azul x vermelho, arena, responsivo p/ lousa e celular)
-├── app.js            # lógica do jogo, sons, confete, partidas salvas, banco demo
+├── app.js            # lógica do jogo, bancos offline, importação do Sheets, sons
+├── sw.js             # service worker: guarda o jogo no aparelho p/ abrir offline
+├── manifest.webmanifest # manifesto do PWA (nome, cores, ícone, tela cheia)
+├── icon.svg          # ícone do jogo (SVG)
+├── modelo-banco-perguntas.csv # modelo de planilha p/ importar no Google Sheets
 ├── api/
 │   └── generate.js   # função serverless da Vercel: busca fontes + gera perguntas
 ├── package.json      # mínimo, sem dependências (só o script "dev")
@@ -133,7 +181,8 @@ Não há etapa de build nem dependências para instalar: a Vercel publica os arq
 ## Ideias de personalização
 
 - **Temas rápidos:** edite a lista `IDEAS` no início de `app.js`.
-- **Banco de demonstração:** edite `DEMO_QUESTIONS` em `app.js` (mantenha o formato `{ question, type, options, correctIndex, explanation }`).
+- **Bancos prontos offline:** edite `BUILTIN_BANKS` (e `DEMO_QUESTIONS`) em `app.js`, mantendo o formato `{ question, type, options, correctIndex, explanation }`. Para os seus próprios bancos, prefira o Google Sheets — não precisa mexer no código.
+- **Atualizar o app nos aparelhos:** ao mudar arquivos do jogo, incremente `CACHE_VERSION` no topo de `sw.js` para os aparelhos baixarem a versão nova na próxima vez que tiverem internet.
 - **Cores e tamanhos:** as cores principais estão nas variáveis `--blue` e `--red` no topo de `styles.css`. Para lousas muito grandes, aumente os `clamp(...)` de `.panel-question` e `.option-btn`.
 - **Regras:** em `app.js`, `LOCK_MS` é o tempo de trava de quem erra, `ROPE_LIMIT` é quantas puxadas levam à meta e a pergunta dourada cai a cada 5 rodadas (`isGoldenRound`). A pontuação fica na função `answer`.
 - **Prompt da IA:** o texto que pede as perguntas ao modelo está em `buildPrompt`, em `api/generate.js` — dá para ajustar tom, formato das explicações e mistura de tipos de pergunta.

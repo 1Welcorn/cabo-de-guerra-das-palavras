@@ -408,3 +408,64 @@ footer {
   .rope, .timer-bar, .option-btn { transition: none; }
   .confetti span { animation: none; display: none; }
 }
+
+/* ---------- conexão / offline / bancos / Sheets ---------- */
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.connection-badge {
+  font-weight: 900;
+  font-size: 0.92rem;
+  border-radius: 999px;
+  padding: 9px 16px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  border: 2px solid var(--border);
+  background: #fff;
+}
+.connection-badge.online { color: var(--ok); border-color: var(--ok); background: var(--ok-soft); }
+.connection-badge.offline { color: #7a4d00; border-color: var(--gold); background: #fff8e1; }
+
+.offline-notice {
+  border: 2px solid var(--gold);
+  background: #fff8e1;
+  border-radius: 14px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  line-height: 1.5;
+}
+
+.bank-item .bank-info { min-width: 0; }
+.bank-item small { display: block; margin-top: 3px; line-height: 1.45; overflow-wrap: anywhere; }
+
+.steps-list { line-height: 1.65; font-size: 1.05rem; padding-left: 1.4em; }
+.steps-list a { color: var(--blue-dark); font-weight: 800; }
+.steps-list code {
+  background: var(--blue-soft);
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-weight: 700;
+}
+.warning-note {
+  border: 2px dashed var(--gold);
+  background: #fff8e1;
+  border-radius: 14px;
+  padding: 14px 18px;
+  line-height: 1.55;
+}
+.import-btn { width: 100%; }
+#sheetUrlInput { overflow-wrap: anywhere; }
+
+@media (max-width: 720px) {
+  .topbar { align-items: flex-start; }
+  .topbar-actions { justify-content: flex-start; }
+  .connection-badge, .topbar-actions .ghost-btn { padding: 8px 12px; }
+  .bank-item { align-items: flex-start; }
+  .saved-actions { width: 100%; }
+  .saved-actions .secondary-btn, .saved-actions .ghost-btn { flex: 1; }
+}
