@@ -2,7 +2,10 @@
 
 /* O gerador do modelo formatado vem de modelo-planilha.js (script
    clássico carregado antes deste; mesma fonte usada por api/modelo.js). */
-const buildTemplateWorkbookBytes =
+/* Nome local diferente do da função global de modelo-planilha.js:
+   scripts clássicos compartilham o escopo global e redeclarar o
+   mesmo nome com const gera SyntaxError que derruba o app inteiro. */
+const buildTemplateWorkbookBytesLocal =
   globalThis.CaboTemplateModel.buildTemplateWorkbookBytes;
 
 /* ============================================================
@@ -3796,7 +3799,7 @@ function setupCreateSheetLink() {
 /* Baixa o modelo formatado (.xlsx gerado aqui mesmo, sem internet). */
 function downloadTemplateWorkbook() {
   try {
-    const bytes = buildTemplateWorkbookBytes();
+    const bytes = buildTemplateWorkbookBytesLocal();
     const blob = new Blob([bytes], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     });

@@ -52,7 +52,7 @@
           Se clicar em gerar, o jogo explica o passo a passo — e o tema e o conteúdo que você digitar ficam guardados.
         </div>
 
-        <form id="setupForm" novalidate>
+        <form id="setupForm" method="post" novalidate>
           <div class="grid-2 lesson-fields">
             <label class="field">
               <span>Tema da atividade</span>
@@ -245,7 +245,7 @@
         </ol>
         <p class="warning-note"><strong>Atenção:</strong> quem tiver o link da planilha consegue ver as perguntas <em>e as respostas</em>. Não coloque dados pessoais de alunos na planilha e compartilhe o link só com quem deve ver o conteúdo.</p>
 
-        <form id="sheetsForm" novalidate>
+        <form id="sheetsForm" method="post" novalidate>
           <label class="field field-wide">
             <span>Link da planilha do Google Sheets (ou o ID)</span>
             <input id="sheetUrlInput" name="sheetUrl" type="text" autocomplete="off" spellcheck="false"
