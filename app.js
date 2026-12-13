@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v25-perfis-professor-1';
+const CABO_ASSET_VERSION = 'v26-modos-pergunta-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -444,6 +444,79 @@ function profileStorageRemove(baseKey) {
 }
 
 
+/* ============================================================
+   Modos de pergunta da partida
+   - "diferentes": cada time com sua questão simultânea (dois
+     cards), pareadas por equivalência — mesma categoria
+     pedagógica e mesmo tipo quando possível, tamanho parecido
+     e vizinhança na ordem aprovada (progressão preservada).
+   - "mesma": comando único e central para os dois times;
+     alternativas embaralhadas diferente por lado.
+   Rodada ímpar no modo diferentes vira comando unificado —
+   nenhuma questão é inventada nem repetida na mesma rodada.
+   Funções puras para teste isolado.
+   ============================================================ */
+
+/* __QUESTION_MODE_PURE_START__ */
+
+function normalizeQuestionMode(value) {
+  return value === 'mesma' ? 'mesma' : 'diferentes';
+}
+
+function questionPairCost(a, b, distance) {
+  let cost = 0;
+  if (a.category && b.category) cost += a.category === b.category ? 0 : 100;
+  else if (a.category || b.category) cost += 25;
+  if ((a.type || 'multiple') !== (b.type || 'multiple')) cost += 60;
+  cost += Math.min(40, Math.abs(String(a.question || '').length -
+    String(b.question || '').length) / 4);
+  cost += Math.abs((a.options || []).length - (b.options || []).length) * 5;
+  cost += Math.max(0, distance || 0) * 8;
+  return cost;
+}
+
+function buildQuestionRounds(questions, mode) {
+  const list = Array.isArray(questions) ? questions : [];
+  if (normalizeQuestionMode(mode) === 'mesma' || list.length < 2) {
+    return list.map((q) => ({ blue: q, red: q, shared: true }));
+  }
+  const remaining = list.map((q, i) => i);
+  const rounds = [];
+  while (remaining.length > 1) {
+    const blueIndex = remaining.shift();
+    let bestPos = 0;
+    let bestCost = Infinity;
+    remaining.forEach((redIndex, pos) => {
+      const cost = questionPairCost(list[blueIndex], list[redIndex], redIndex - blueIndex);
+      if (cost < bestCost) { bestCost = cost; bestPos = pos; }
+    });
+    const redIndex = remaining.splice(bestPos, 1)[0];
+    rounds.push({ blue: list[blueIndex], red: list[redIndex], shared: false });
+  }
+  if (remaining.length === 1) {
+    const q = list[remaining[0]];
+    rounds.push({ blue: q, red: q, shared: true });
+  }
+  return rounds;
+}
+
+function questionRoundsSummary(count, mode) {
+  const n = Math.max(0, Number(count) || 0);
+  if (!n) return '';
+  if (normalizeQuestionMode(mode) === 'mesma') {
+    return n + (n === 1 ? ' pergunta rende 1 rodada' : ' perguntas rendem ' + n + ' rodadas') +
+      ' no modo mesma pergunta (comando unificado).';
+  }
+  const pairs = Math.floor(n / 2);
+  const rounds = pairs + (n % 2);
+  return n + ' perguntas rendem ' + rounds + (rounds === 1 ? ' rodada' : ' rodadas') +
+    ' no modo perguntas diferentes (' + pairs +
+    (pairs === 1 ? ' par' : ' pares') +
+    (n % 2 ? ' + 1 comando unificado com a última' : '') + ').';
+}
+
+/* __QUESTION_MODE_PURE_END__ */
+
 const $ = (id) => document.getElementById(id);
 
 const els = {
@@ -467,6 +540,8 @@ const els = {
   gradeSelect: $('gradeSelect'),
   difficultySelect: $('difficultySelect'), countSelect: $('countSelect'), timeSelect: $('timeSelect'),
   blueNameInput: $('blueNameInput'), redNameInput: $('redNameInput'),
+  modeDifferentInput: $('modeDifferentInput'), modeSameInput: $('modeSameInput'),
+  questionModeHint: $('questionModeHint'),
   generateBtn: $('generateBtn'), generateBtnText: $('generateBtnText'),
   setupStatus: $('setupStatus'), demoOffer: $('demoOffer'), demoOfferText: $('demoOfferText'), demoBtn: $('demoBtn'),
   aiConfigNotice: $('aiConfigNotice'), aiAlertTitle: $('aiAlertTitle'), aiAlertSteps: $('aiAlertSteps'),
@@ -507,6 +582,7 @@ const els = {
   roundLabel: $('roundLabel'), goldenBadge: $('goldenBadge'),
   timerBar: $('timerBar'), timerLabel: $('timerLabel'),
   rope: $('rope'), roundResult: $('roundResult'),
+  sharedQuestion: $('sharedQuestion'), explanationPair: $('explanationPair'),
   explanationBox: $('explanationBox'), explanationTitle: $('explanationTitle'),
   explanationText: $('explanationText'), nextBtn: $('nextBtn'),
   bluePanel: $('bluePanel'), redPanel: $('redPanel'),
@@ -521,7 +597,7 @@ const els = {
 
 const state = {
   topic: '', content: '', grade: '', difficulty: 'media', demo: false, sourceLabel: '', bankNotice: '',
-  questions: [], sources: [],
+  questions: [], sources: [], questionMode: 'diferentes', rounds: [],
   teamNames: { blue: 'Time Azul', red: 'Time Vermelho' },
   timePerRound: 30,
   index: 0,
@@ -532,7 +608,7 @@ const state = {
   timeLeft: 30,
   wrongBySide: { blue: new Set(), red: new Set() },
   lockUntil: { blue: 0, red: 0 },
-  results: [], // por pergunta: { winner: 'blue'|'red'|null, reason: string }
+  results: [], // por rodada: { winner: 'blue'|'red'|null, reason: string }
   timerId: null, lockId: null
 };
 
@@ -750,7 +826,9 @@ function sanitizeSetupDraft(raw, options) {
     count: pick(draft.count, opts.counts),
     timePerRound: pick(draft.timePerRound, opts.times),
     blueName: text(draft.blueName, 30),
-    redName: text(draft.redName, 30)
+    redName: text(draft.redName, 30),
+    questionMode: draft.questionMode === 'mesma' || draft.questionMode === 'diferentes'
+      ? draft.questionMode : null
   };
 }
 
@@ -3284,9 +3362,10 @@ function playBank(bank) {
   // As alternativas seguem embaralhadas por lado em todos os casos.
   const ordered = bank.origin === 'ia' ? bank.questions.slice() : shuffle(bank.questions);
   const questions = ordered.slice(0, Math.min(cfg.count, bank.questions.length));
-  const notice = bank.questions.length < cfg.count
-    ? 'Este banco tem ' + bank.questions.length + ' perguntas, menos que as ' + cfg.count + ' escolhidas — a partida usa todas.'
+  const shortNotice = bank.questions.length < cfg.count
+    ? 'Este banco tem ' + bank.questions.length + ' perguntas, menos que as ' + cfg.count + ' escolhidas — a partida usa todas. '
     : '';
+  const notice = shortNotice + questionRoundsSummary(questions.length, cfg.questionMode);
   setBankStatus(notice, notice ? 'error' : '');
   setStatus('');
   startGame({
@@ -3810,8 +3889,22 @@ function readSetup() {
     count: Number(els.countSelect.value),
     timePerRound: Number(els.timeSelect.value),
     blueName: names.blueName,
-    redName: names.redName
+    redName: names.redName,
+    questionMode: els.modeSameInput && els.modeSameInput.checked ? 'mesma' : 'diferentes'
   };
+}
+
+/* A escolha do modo responde no local: diz quantas rodadas o
+   número de perguntas escolhido rende em cada dinâmica. */
+function updateQuestionModeHint() {
+  if (!els.questionModeHint) return;
+  const cfg = readSetup();
+  els.questionModeHint.textContent =
+    'Modo escolhido: ' + (cfg.questionMode === 'mesma'
+      ? 'mesma pergunta para os dois times. '
+      : 'perguntas diferentes por time. ') +
+    questionRoundsSummary(cfg.count, cfg.questionMode) +
+    ' Vale para IA, banco offline e demonstração, e fica salvo no seu perfil.';
 }
 
 /* ---------------- rascunho da configuração ----------------
@@ -3833,7 +3926,8 @@ function saveSetupDraft() {
       count: els.countSelect.value,
       timePerRound: els.timeSelect.value,
       blueName: els.blueNameInput.value,
-      redName: els.redNameInput.value
+      redName: els.redNameInput.value,
+      questionMode: readSetup().questionMode
     }));
   } catch (e) { /* armazenamento cheio/bloqueado: o jogo continua */ }
 }
@@ -3859,6 +3953,11 @@ function restoreSetupDraft() {
   if (draft.timePerRound) els.timeSelect.value = draft.timePerRound;
   if (draft.blueName != null) els.blueNameInput.value = draft.blueName;
   if (draft.redName != null) els.redNameInput.value = draft.redName;
+  if (draft.questionMode && els.modeSameInput && els.modeDifferentInput) {
+    els.modeSameInput.checked = draft.questionMode === 'mesma';
+    els.modeDifferentInput.checked = draft.questionMode !== 'mesma';
+  }
+  updateQuestionModeHint();
   /* Rascunho de versão antiga pode ter os nomes padrão invertidos
      (revanche antiga trocava e o pagehide salvava): desfaz aqui. */
   if (isDefaultTeamPair(els.blueNameInput.value, els.redNameInput.value)) {
@@ -3869,10 +3968,12 @@ function restoreSetupDraft() {
 
 function setupDraftPersistence() {
   [els.topicInput, els.contentInput, els.gradeSelect, els.difficultySelect, els.countSelect,
-   els.timeSelect, els.blueNameInput, els.redNameInput].forEach((field) => {
-    field.addEventListener('input', saveSetupDraft);
-    field.addEventListener('change', saveSetupDraft);
+   els.timeSelect, els.blueNameInput, els.redNameInput,
+   els.modeDifferentInput, els.modeSameInput].filter(Boolean).forEach((field) => {
+    field.addEventListener('input', () => { saveSetupDraft(); updateQuestionModeHint(); });
+    field.addEventListener('change', () => { saveSetupDraft(); updateQuestionModeHint(); });
   });
+  updateQuestionModeHint();
   window.addEventListener('pagehide', saveSetupDraft);
 }
 
@@ -4177,6 +4278,10 @@ function refreshReviewChrome() {
         ' para poder iniciar ou salvar.'
       : approvedValid + ' questões aprovadas — prontas para iniciar ou salvar.';
     els.reviewFooterHint.className = 'review-footer-hint' + (missing > 0 ? ' warn' : ' ok');
+    if (approvedValid > 0) {
+      els.reviewFooterHint.textContent += ' ' +
+        questionRoundsSummary(approvedValid, readSetup().questionMode);
+    }
   }
   els.reviewApproveAllBtn.disabled = counts.pending === 0;
   const sheetReady = approvedValid >= 1;
@@ -4771,6 +4876,16 @@ function isGoldenRound() {
   return (state.index + 1) % 5 === 0;
 }
 
+function currentRound() {
+  return state.rounds[state.index] ||
+    { blue: state.questions[state.index], red: state.questions[state.index], shared: true };
+}
+
+function questionForSide(side) {
+  const round = currentRound();
+  return side === 'blue' ? round.blue : round.red;
+}
+
 
 /* Com os nomes padrão, a cor é do lado: o painel azul é sempre
    "Time Azul" (idem vermelho), mesmo depois da revanche — trocar
@@ -4802,6 +4917,8 @@ function startGame(game) {
   state.sourceLabel = game.sourceLabel || '';
   state.bankNotice = game.bankNotice || '';
   state.questions = game.questions;
+  state.questionMode = normalizeQuestionMode(game.questionMode || cfg.questionMode);
+  state.rounds = buildQuestionRounds(state.questions, state.questionMode);
   state.sources = game.sources || [];
   state.teamNames = isDefaultTeamPair(cfg.blueName, cfg.redName)
     ? { blue: 'Time Azul', red: 'Time Vermelho' }
@@ -4821,7 +4938,7 @@ function resetMatch() {
   state.matchOver = false;
   state.paused = false;
   state.endedEarly = false;
-  state.results = state.questions.map(() => null);
+  state.results = state.rounds.map(() => null);
   els.pauseOverlay.hidden = true;
   els.gameScreen.classList.remove('is-paused');
   els.pauseBtn.textContent = 'Pausar';
@@ -4838,6 +4955,9 @@ function updateScoreboard() {
     state.content ? 'Conteúdo principal: ' + state.content : '',
     state.grade,
     'Dificuldade: ' + diffLabel,
+    state.questionMode === 'mesma'
+      ? 'Mesma pergunta para os dois times'
+      : 'Perguntas diferentes por time',
     state.sourceLabel,
     state.demo && !state.sourceLabel ? 'Modo demonstração (perguntas prontas, sem IA)' : '',
     state.bankNotice
@@ -4932,9 +5052,10 @@ function fitRoundCards() {
   /* Texto longo em tela pequena: arena/resultado saem de cena e os
      paddings encolhem (CSS .long-text) para os painéis ganharem
      altura; o piso de fonte também baixa um pouco nesses tamanhos. */
-  const q = state.questions[state.index];
-  const longText = q.question.length > 130 ||
-    q.options.some((option) => option.length > 55);
+  const round = currentRound();
+  const roundQuestions = round.shared ? [round.blue] : [round.blue, round.red];
+  const longText = roundQuestions.some((q) => q.question.length > 130 ||
+    q.options.some((option) => option.length > 55));
   els.gameScreen.classList.toggle('long-text', longText);
   const smallScreen = window.innerWidth <= 720 || window.innerHeight <= 540;
   const floors = smallScreen
@@ -4945,14 +5066,18 @@ function fitRoundCards() {
      Se nem assim couber, a pergunta ganha uma fração maior do
      painel (.question-tall) e medimos de novo. */
   els.gameScreen.classList.remove('question-tall');
-  fitCommonSize([blue.question, red.question], floors.question);
-  if (fitOverflows(blue.question) || fitOverflows(red.question)) {
+  const questionEls = round.shared && els.sharedQuestion
+    ? [els.sharedQuestion]
+    : [blue.question, red.question];
+  fitCommonSize(questionEls, floors.question);
+  if (questionEls.some((el) => fitOverflows(el))) {
     els.gameScreen.classList.add('question-tall');
-    fitCommonSize([blue.question, red.question], floors.question);
+    fitCommonSize(questionEls, floors.question);
   }
   const buttons = Array.from(blue.options.querySelectorAll('.option-btn'))
     .concat(Array.from(red.options.querySelectorAll('.option-btn')));
-  const isBoolean = blue.options.classList.contains('options-boolean');
+  const isBoolean = blue.options.classList.contains('options-boolean') &&
+    red.options.classList.contains('options-boolean');
   fitCommonSize(buttons, isBoolean ? floors.boolean : floors.option);
 }
 
@@ -4966,13 +5091,13 @@ if (document.fonts && document.fonts.ready) {
 }
 
 function renderRound() {
-  const q = state.questions[state.index];
+  const round = currentRound();
   state.roundOver = false;
   state.wrongBySide = { blue: new Set(), red: new Set() };
   state.lockUntil = { blue: 0, red: 0 };
   state.timeLeft = state.timePerRound;
 
-  els.roundLabel.textContent = 'Rodada ' + (state.index + 1) + ' de ' + state.questions.length;
+  els.roundLabel.textContent = 'Rodada ' + (state.index + 1) + ' de ' + state.rounds.length;
   els.goldenBadge.hidden = !isGoldenRound();
   els.roundResult.textContent = isGoldenRound() ? 'Pergunta dourada! Quem acertar puxa a corda em dobro.' : '';
   els.explanationBox.hidden = true;
@@ -4980,10 +5105,27 @@ function renderRound() {
   updateScoreboard();
   updateTimer();
 
-  const blueOrder = shuffledIndices(q.options.length);
-  const redOrder = shuffledIndices(q.options.length, blueOrder);
-  renderPanel('blue', q, blueOrder);
-  renderPanel('red', q, redOrder);
+  els.gameScreen.classList.toggle('mode-mesma', round.shared);
+  els.gameScreen.classList.toggle('mode-diferentes', !round.shared);
+  if (els.sharedQuestion) {
+    els.sharedQuestion.hidden = !round.shared;
+    els.sharedQuestion.textContent = '';
+    if (round.shared) {
+      const sharedText = document.createElement('span');
+      sharedText.className = 'fit-text';
+      sharedText.textContent = round.blue.question;
+      els.sharedQuestion.appendChild(sharedText);
+      els.sharedQuestion.classList.toggle('question-long', round.blue.question.length > 150);
+    }
+  }
+  if (round.shared && state.questionMode === 'diferentes') {
+    els.roundResult.textContent = 'Última pergunta: comando unificado para os dois times.';
+  }
+  const blueOrder = shuffledIndices(round.blue.options.length);
+  const redOrder = shuffledIndices(round.red.options.length,
+    round.shared ? blueOrder : null);
+  renderPanel('blue', round.blue, blueOrder, round.shared);
+  renderPanel('red', round.red, redOrder, round.shared);
   fitRoundCards();
 
   stopTimers();
@@ -4991,14 +5133,17 @@ function renderRound() {
   state.lockId = setInterval(tickLocks, 100);
 }
 
-function renderPanel(side, q, order) {
+function renderPanel(side, q, order, shared) {
   const { question, options, lock } = panelEls(side);
   question.textContent = '';
-  const questionText = document.createElement('span');
-  questionText.className = 'fit-text';
-  questionText.textContent = q.question;
-  question.appendChild(questionText);
-  question.classList.toggle('question-long', q.question.length > 150);
+  question.hidden = Boolean(shared);
+  if (!shared) {
+    const questionText = document.createElement('span');
+    questionText.className = 'fit-text';
+    questionText.textContent = q.question;
+    question.appendChild(questionText);
+    question.classList.toggle('question-long', q.question.length > 150);
+  }
   lock.hidden = true;
   options.innerHTML = '';
   options.className = 'options ' + (q.type === 'boolean' ? 'options-boolean' : 'options-multiple');
@@ -5066,7 +5211,7 @@ function answer(side, optionIndex, btn) {
   if (Date.now() < state.lockUntil[side]) return;
   if (state.wrongBySide[side].has(optionIndex)) return;
 
-  const q = state.questions[state.index];
+  const q = questionForSide(side);
 
   if (optionIndex === q.correctIndex) {
     const golden = isGoldenRound();
@@ -5099,8 +5244,8 @@ function answer(side, optionIndex, btn) {
 }
 
 function revealCorrect() {
-  const q = state.questions[state.index];
   ['blue', 'red'].forEach((side) => {
+    const q = questionForSide(side);
     const { options, lock } = panelEls(side);
     lock.hidden = true;
     options.querySelectorAll('.option-btn').forEach((btn) => {
@@ -5119,21 +5264,53 @@ function finishRound(winner, reason, message) {
   updateScoreboard();
   updateTimer();
 
-  const q = state.questions[state.index];
-  const correctText = q.options[q.correctIndex];
-  if (message) els.roundResult.textContent = message;
-  else if (reason === 'timeout') els.roundResult.textContent = 'O tempo acabou! A resposta certa era: ' + correctText;
-  else if (reason === 'skip') els.roundResult.textContent = 'Pergunta pulada. A resposta certa era: ' + correctText;
-
-  els.explanationTitle.textContent = 'Resposta certa: ' + correctText;
-  els.explanationText.textContent = q.explanation || 'Conversem rapidinho sobre por que essa é a resposta certa.';
+  const round = currentRound();
+  if (round.shared) {
+    const q = round.blue;
+    const correctText = q.options[q.correctIndex];
+    if (message) els.roundResult.textContent = message;
+    else if (reason === 'timeout') els.roundResult.textContent = 'O tempo acabou! A resposta certa era: ' + correctText;
+    else if (reason === 'skip') els.roundResult.textContent = 'Pergunta pulada. A resposta certa era: ' + correctText;
+    els.explanationTitle.textContent = 'Resposta certa: ' + correctText;
+    els.explanationText.textContent = q.explanation || 'Conversem rapidinho sobre por que essa é a resposta certa.';
+    if (els.explanationPair) { els.explanationPair.hidden = true; els.explanationPair.innerHTML = ''; }
+  } else {
+    /* Perguntas diferentes: a turma toda aprende com as duas —
+       quem acertou, a correta de cada lado e as duas explicações. */
+    if (message) els.roundResult.textContent = message;
+    else if (reason === 'timeout') els.roundResult.textContent = 'O tempo acabou sem acerto — vejam as duas respostas certas abaixo.';
+    else if (reason === 'skip') els.roundResult.textContent = 'Rodada pulada — vejam as duas respostas certas abaixo.';
+    els.explanationTitle.textContent = winner
+      ? state.teamNames[winner] + ' acertou a sua pergunta e puxou a corda!'
+      : 'As duas respostas certas';
+    els.explanationText.textContent = '';
+    if (els.explanationPair) {
+      els.explanationPair.innerHTML = '';
+      ['blue', 'red'].forEach((side) => {
+        const q = questionForSide(side);
+        const block = document.createElement('div');
+        block.className = 'explanation-side explanation-side-' + side;
+        const head = document.createElement('strong');
+        head.textContent = state.teamNames[side] +
+          (winner === side ? ' ✓ acertou' : '') + ': ' + q.options[q.correctIndex];
+        const questionEl = document.createElement('span');
+        questionEl.className = 'explanation-side-question';
+        questionEl.textContent = q.question;
+        const text = document.createElement('span');
+        text.textContent = q.explanation || 'Conversem rapidinho sobre por que essa é a resposta certa.';
+        block.append(head, questionEl, text);
+        els.explanationPair.appendChild(block);
+      });
+      els.explanationPair.hidden = false;
+    }
+  }
   els.explanationBox.hidden = false;
   els.gameScreen.classList.add('has-explanation');
   /* A faixa de explicação encolhe os painéis: reajusta a fonte
      para pergunta/alternativas continuarem cabendo inteiras. */
   fitRoundCards();
 
-  state.matchOver = Math.abs(state.rope) >= ROPE_LIMIT || state.index >= state.questions.length - 1;
+  state.matchOver = Math.abs(state.rope) >= ROPE_LIMIT || state.index >= state.rounds.length - 1;
   els.nextBtn.textContent = state.matchOver ? 'Ver o resultado' : 'Próxima rodada';
   els.nextBtn.focus({ preventScroll: true });
 }
@@ -5228,7 +5405,7 @@ function renderReview() {
     ? 'Revisão de “' + title + '”: passem pelas perguntas juntos — é aqui que o conteúdo fixa.'
     : 'Passem pelas perguntas juntos: é aqui que o conteúdo fixa.';
   els.reviewList.innerHTML = '';
-  state.questions.forEach((q, i) => {
+  const appendReviewItem = (q, status) => {
     const li = document.createElement('li');
     const question = document.createElement('span');
     question.className = 'review-q';
@@ -5239,17 +5416,9 @@ function renderReview() {
     const explanation = document.createElement('span');
     explanation.className = 'review-e';
     explanation.textContent = q.explanation || '';
-
-    const result = state.results[i];
-    let status = '';
-    if (!result) status = 'Não jogada nesta partida.';
-    else if (result.winner) status = 'Ponto do ' + state.teamNames[result.winner] + '.';
-    else if (result.reason === 'timeout') status = 'O tempo acabou sem acerto.';
-    else if (result.reason === 'skip') status = 'Pergunta pulada pelo professor.';
     const statusEl = document.createElement('span');
     statusEl.className = 'review-e';
     statusEl.textContent = status;
-
     li.append(question, answerEl, explanation, statusEl);
     // Categoria pedagógica só na revisão do professor e só quando a
     // pergunta gerada por IA a tiver; nunca durante a partida.
@@ -5261,6 +5430,29 @@ function renderReview() {
       li.appendChild(categoryEl);
     }
     els.reviewList.appendChild(li);
+  };
+  state.rounds.forEach((round, i) => {
+    const result = state.results[i];
+    const roundStatus = (side) => {
+      if (!result) return 'Não jogada nesta partida.';
+      if (result.winner) {
+        return side && result.winner !== side
+          ? 'Pergunta do ' + state.teamNames[side] + ' — o ponto foi do ' +
+            state.teamNames[result.winner] + ', que acertou a dele primeiro.'
+          : 'Ponto do ' + state.teamNames[result.winner] + '.';
+      }
+      if (result.reason === 'timeout') return 'O tempo acabou sem acerto.';
+      if (result.reason === 'skip') return 'Rodada pulada pelo professor.';
+      return '';
+    };
+    if (round.shared) {
+      appendReviewItem(round.blue, roundStatus(null));
+    } else {
+      appendReviewItem(round.blue,
+        'Pergunta do ' + state.teamNames.blue + '. ' + roundStatus('blue'));
+      appendReviewItem(round.red,
+        'Pergunta do ' + state.teamNames.red + '. ' + roundStatus('red'));
+    }
   });
 
   const sources = (state.sources || []).filter((s) => s && /^https?:\/\//i.test(s.url || ''));
@@ -5735,6 +5927,9 @@ function resetSetupFields() {
   els.timeSelect.value = '30';
   els.blueNameInput.value = 'Time Azul';
   els.redNameInput.value = 'Time Vermelho';
+  if (els.modeDifferentInput) els.modeDifferentInput.checked = true;
+  if (els.modeSameInput) els.modeSameInput.checked = false;
+  updateQuestionModeHint();
 }
 
 /* Entra na experiência do perfil ativo: som, rascunho, bancos,

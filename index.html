@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="pt-BR" data-asset-version="v25-perfis-professor-1">
+<html lang="pt-BR" data-asset-version="v26-modos-pergunta-1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e o conteúdo principal e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
   <meta name="theme-color" content="#101c42">
   <title>Cabo de Guerra das Palavras</title>
-  <link rel="manifest" href="manifest.webmanifest?v=v25-perfis-professor-1">
-  <link rel="icon" href="icon.svg?v=v25-perfis-professor-1" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg?v=v25-perfis-professor-1">
-  <link rel="stylesheet" href="styles.css?v=v25-perfis-professor-1">
+  <link rel="manifest" href="manifest.webmanifest?v=v26-modos-pergunta-1">
+  <link rel="icon" href="icon.svg?v=v26-modos-pergunta-1" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg?v=v26-modos-pergunta-1">
+  <link rel="stylesheet" href="styles.css?v=v26-modos-pergunta-1">
   <script>
     /* Autocorreção de mistura de versões: se um service worker antigo
        entregar CSS de outra versão para este HTML (fundo claro com
        arena nova), limpa os caches uma única vez e recarrega. Só
        online, para nunca destruir o app shell offline. */
     (function () {
-      var expected = 'v25-perfis-professor-1';
+      var expected = 'v26-modos-pergunta-1';
       try {
         var loaded = getComputedStyle(document.documentElement)
           .getPropertyValue('--cabo-asset-version').trim();
@@ -244,6 +244,23 @@
               <input id="redNameInput" name="redName" type="text" maxlength="30" value="Time Vermelho" autocomplete="off">
             </label>
           </div>
+
+          <fieldset class="question-mode-field">
+            <legend>Como as perguntas aparecem na partida</legend>
+            <div class="question-mode-options">
+              <label class="question-mode-option">
+                <input id="modeDifferentInput" type="radio" name="questionMode" value="diferentes" checked>
+                <span><strong>Perguntas diferentes por time</strong>
+                <small>Cada lado responde à sua questão ao mesmo tempo — ninguém cola e a turma vê o dobro de perguntas.</small></span>
+              </label>
+              <label class="question-mode-option">
+                <input id="modeSameInput" type="radio" name="questionMode" value="mesma">
+                <span><strong>Mesma pergunta para os dois times</strong>
+                <small>Um comando único e grande no centro; cada time responde nas suas alternativas, embaralhadas de forma diferente.</small></span>
+              </label>
+            </div>
+            <p id="questionModeHint" class="field-help question-mode-hint" role="status" aria-live="polite"></p>
+          </fieldset>
 
           <button id="generateBtn" class="primary-btn" type="submit">
             <span id="generateBtnText">Gerar partida com IA</span>
@@ -552,6 +569,10 @@
 
       <p id="roundResult" class="round-result" role="status" aria-live="polite"></p>
 
+      <!-- modo mesma pergunta: comando único, grande e central;
+           os painéis abaixo ficam só com as alternativas -->
+      <div id="sharedQuestion" class="shared-question panel-question" hidden></div>
+
       <div class="panels">
         <article id="bluePanel" class="panel panel-blue" aria-labelledby="bluePanelName">
           <h3 class="panel-name"><span id="bluePanelName">Time Azul</span><span class="side-tag side-tag-blue">lado azul</span></h3>
@@ -582,6 +603,7 @@
         <div class="explanation-body">
           <p><strong id="explanationTitle">Explicação</strong></p>
           <p id="explanationText"></p>
+          <div id="explanationPair" class="explanation-pair" hidden></div>
         </div>
         <button id="nextBtn" class="primary-btn next-btn" type="button">Próxima rodada</button>
       </div>
@@ -693,7 +715,7 @@
 
   <div id="confetti" class="confetti" aria-hidden="true"></div>
 
-  <script src="modelo-planilha.js?v=v25-perfis-professor-1" defer></script>
-  <script src="app.js?v=v25-perfis-professor-1" defer></script>
+  <script src="modelo-planilha.js?v=v26-modos-pergunta-1" defer></script>
+  <script src="app.js?v=v26-modos-pergunta-1" defer></script>
 </body>
 </html>
