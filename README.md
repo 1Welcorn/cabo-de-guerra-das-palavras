@@ -24,21 +24,34 @@ Não precisa instalar nada para os alunos: é só abrir o link público do deplo
 
 ## Jogar sem internet (Google Sheets + offline)
 
-Além da IA, o jogo tem um **banco de perguntas offline**: bancos prontos de inglês (animais/demonstração, frutas e comidas, cores e números, objetos da escola, família), bancos baixados do seu **Google Sheets** e as partidas que a IA já gerou e ficaram salvas no aparelho. Tudo isso joga **sem IA e sem internet**, com as mesmas dinâmicas (tela dividida, pergunta dourada, sequência, trava de 3 segundos, revisão).
+Além da IA, o jogo tem um **banco de perguntas offline**: bancos prontos de inglês (animais/demonstração, frutas e comidas, cores e números, objetos da escola, família), bancos **enviados de um arquivo direto no app**, bancos baixados do seu **Google Sheets** e as partidas que a IA já gerou e ficaram salvas no aparelho. Tudo isso joga **sem IA e sem internet**, com as mesmas dinâmicas (tela dividida, pergunta dourada, sequência, trava de 3 segundos, revisão).
 
 ### Preparar o aparelho (uma vez, com internet)
 
 1. Abra o link do jogo na Vercel **uma vez com internet** no notebook/celular que vai para a sala. O jogo fica salvo no aparelho (é um PWA: dá para **instalar** pelo botão “Instalar o jogo”, quando o navegador oferecer, ou pelo menu do navegador).
-2. Baixe os bancos do Google Sheets que você quiser usar (passo a passo abaixo), ainda com internet.
+2. Traga os bancos que você quiser usar: envie a planilha preenchida direto no app (funciona até offline) ou baixe os bancos do Google Sheets ainda com internet (passo a passo abaixo).
 3. Na escola, mesmo sem internet, abra o jogo instalado (ou o link, que abre da cópia salva) e escolha o banco no cartão **“Banco de perguntas (offline)”**. O selo no topo mostra **Online/Offline**; offline, o botão da IA fica desabilitado e o banco local continua funcionando.
 
 > O primeiro acesso em cada aparelho precisa de internet (ou de transferir os arquivos). Um banco de dados só na nuvem não abriria o jogo sem rede — por isso a cópia local no aparelho é a parte que garante a aula offline.
 
+### Enviar a planilha direto no app (sem Drive, sem internet)
+
+O caminho mais simples para quem baixou o modelo e preencheu no computador/celular:
+
+1. No jogo, no cartão **“Enviar planilha do aparelho”** (logo abaixo do cartão da IA; há atalhos no topo da tela inicial para cada seção), arraste o arquivo preenchido para a área indicada ou toque em **“Selecionar arquivo”**.
+2. O jogo lê o arquivo **só neste aparelho** — ele **não é enviado para servidor nenhum** — e salva os bancos para jogar offline. Funciona **sem internet** (depois do primeiro acesso que guarda o jogo no aparelho).
+3. Formatos aceitos: **`.xlsx`** (recomendado, é o modelo formatado) e **`.csv`**, até **5 MB** por arquivo. Se a planilha tiver a aba **Perguntas**, é ela que o jogo lê; senão, ele usa a primeira aba que não seja a “Como usar”. As colunas são as mesmas do modelo (veja a tabela abaixo), e linhas inválidas/duplicadas são puladas com aviso de quantas entraram e quantas foram ignoradas.
+4. Na lista de bancos, esses bancos aparecem como **“Arquivo enviado”**, com o nome do arquivo e a data do envio, e podem ser apagados como os outros bancos importados.
+
+**Cópia estática, não sincronização:** o envio guarda uma cópia do momento. Editar o arquivo depois **não** atualiza o jogo sozinho — basta **enviar de novo com o mesmo nome de arquivo**: os bancos daquele arquivo são substituídos pela versão nova (banco renomeado/removido sai da lista), sem mexer nos bancos do Google Sheets, da IA, prontos ou de outros arquivos. Se o arquivo não mudou, o jogo avisa que já estava atualizado. Para atualização automática, use a planilha conectada do Google Sheets (abaixo).
+
+Formatos antigos (`.xls`, `.ods`, `.numbers` etc.) não são lidos direto: abra a planilha no Excel, LibreOffice ou Google Sheets e salve/exporte como **`.xlsx`** ou **`.csv`** antes de enviar. Limites locais: até 40 bancos importados no total, 200 perguntas por banco e cerca de 2 MB de bancos salvos no navegador.
+
 ### Preparar a planilha no Google Sheets
 
-1. No jogo, em **Configurações da planilha**, clique em **“Baixar modelo de planilha”**. Ele baixa um modelo **formatado** (`modelo-banco-perguntas.xlsx`, gerado pelo próprio jogo, sem internet): aba **Perguntas** com exemplos, colunas largas, cabeçalho colorido, primeira linha congelada, listinhas de escolha (dificuldade, tipo e resposta) e uma aba **“Como usar”** explicando cada coluna. Abre bonito no Excel, no LibreOffice e no Google Sheets, com os acentos certos.
-   - Quem preferir CSV tem o link discreto **“Baixar modelo em CSV”** logo abaixo ([`modelo-banco-perguntas.csv`](modelo-banco-perguntas.csv), com BOM UTF-8 e separador ponto e vírgula, para o Excel em português abrir com acentos e colunas certos). O formatado é o recomendado, porque CSV não guarda largura de coluna nem formatação.
-2. Preencha as perguntas na aba **Perguntas** do modelo e envie para o Google Sheets: faça upload do arquivo no Google Drive (e abra com o Planilhas Google) ou, numa planilha nova, use **Arquivo → Importar → Fazer upload**. Mantenha a aba **Perguntas** em primeiro lugar — é a que o jogo lê por padrão.
+1. No jogo, em **Configurações da planilha**, clique em **“Criar uma planilha nova”**. O **mesmo modelo formatado** abre no visualizador do Google, já com o nome padrão **“Banco de Perguntas — Cabo de Guerra das Palavras”** e a estrutura pronta para popular: aba **Perguntas** com exemplos, colunas largas, cabeçalho colorido, primeira linha congelada, listinhas de escolha (dificuldade, tipo e resposta) e uma aba **“Como usar”** explicando cada coluna. Na tela do Google, clique em **“Abrir com Planilhas Google”** (ou equivalente) — a cópia fica salva no **Drive da sua conta**, sem login no jogo e sem Google Cloud.
+   - Alternativa: **“Baixar modelo de planilha”** baixa o mesmo modelo formatado (`modelo-banco-perguntas.xlsx`, gerado pelo próprio jogo, sem internet) para abrir no Excel/LibreOffice ou enviar ao Drive manualmente. Quem preferir CSV tem o link discreto **“Baixar modelo em CSV”** logo abaixo ([`modelo-banco-perguntas.csv`](modelo-banco-perguntas.csv), com BOM UTF-8 e separador ponto e vírgula, para o Excel em português abrir com acentos e colunas certos). O formatado é o recomendado, porque CSV não guarda largura de coluna nem formatação.
+2. Preencha as perguntas na aba **Perguntas**. Se baixou o arquivo em vez de criar pelo visualizador, você tem duas opções: **enviar o arquivo direto no app** (cartão “Enviar planilha do aparelho”, sem Drive — veja acima) ou enviá-lo para o Google Sheets: faça upload no Google Drive (e abra com o Planilhas Google) ou, numa planilha nova, use **Arquivo → Importar → Fazer upload**. Mantenha a aba **Perguntas** em primeiro lugar — é a que o jogo lê por padrão.
 3. Edite e acrescente perguntas, uma por linha. As colunas são:
 
    | Coluna | Para quê |
@@ -74,12 +87,14 @@ No painel **“Planilhas conectadas”** dá para, em cada planilha: **Sincroniz
 
 **Planilha padrão:** a primeira planilha conectada vira a padrão automaticamente. O botão **“Abrir planilha padrão”**, nas configurações, abre o link dela em nova aba; com mais de uma planilha conectada, use **“Definir como padrão”** no painel para trocar. Se você desconectar a padrão, outra planilha conectada restante vira a padrão. Sem nenhuma planilha conectada, o botão fica desabilitado e o jogo avisa para criar uma ou colar o link.
 
-**Criar uma planilha nova:** o botão **“Criar uma planilha nova”** abre [sheets.new](https://sheets.new), que cria uma planilha **em branco** na sua conta Google. Ela não nasce preenchida — o jogo não faz login no Google, então não consegue criar a planilha já com as perguntas. O caminho completo é: baixar o **modelo formatado de planilha** (botão ao lado), importar o modelo na planilha nova (**Arquivo → Importar**), compartilhar como **“Qualquer pessoa com o link” (Leitor)**, voltar ao jogo e colar o link para conectar e sincronizar.
+**Criar uma planilha nova:** o botão **“Criar uma planilha nova”** abre o modelo formatado — hospedado no próprio site em `/api/modelo`, gerado em memória pela função `api/modelo.js` a partir da mesma fonte do botão de baixar (`modelo-planilha.js`), com o nome padrão **“Banco de Perguntas — Cabo de Guerra das Palavras”** — no visualizador do Google (`docs.google.com/viewer`). Ao clicar em **“Abrir com Planilhas Google”** lá, a cópia fica salva no Drive da conta logada, já com a estrutura pronta para popular. Depois é compartilhar como **“Qualquer pessoa com o link” (Leitor)**, voltar ao jogo e colar o link para conectar e sincronizar. Não precisa de login no jogo nem de Google Cloud/OAuth.
+
+Limitações honestas desse botão: ele depende do visualizador do Google, um caminho que o Google pode mudar — se não abrir como esperado, use **“Baixar modelo de planilha”** e envie o arquivo ao Drive manualmente (ou **Arquivo → Importar** numa planilha nova; há também um link discreto para abrir uma planilha em branco via [sheets.new](https://sheets.new)). E ele só funciona no **link público do site** (Vercel): em `localhost` ou abrindo o arquivo direto (`file://`), o Google não alcança o modelo hospedado, então o jogo avisa e oferece o download do modelo.
 
 ### Limitações honestas do modo offline
 
 - **Primeiro acesso precisa de internet** em cada aparelho, para o jogo e os bancos ficarem salvos nele.
-- **Limpar os dados do navegador apaga os bancos locais** daquele aparelho (os prontos continuam, pois fazem parte do jogo). A planilha no Google Sheets continua sendo seu backup: é só baixar de novo.
+- **Limpar os dados do navegador apaga os bancos locais** daquele aparelho (os prontos continuam, pois fazem parte do jogo). A planilha no Google Sheets — ou o arquivo que você enviou direto no app — continua sendo seu backup: é só baixar/enviar de novo.
 - **Quem tiver o link da planilha vê as perguntas e as respostas**, porque ela fica compartilhada como “qualquer pessoa com o link”. Não coloque dados pessoais de alunos na planilha e compartilhe o link só com quem deve ver o conteúdo.
 - **Cada aparelho tem sua cópia**: baixar um banco no notebook não o coloca automaticamente no celular, e a planilha conectada/padrão também é por aparelho. Conecte a planilha em cada aparelho que for usar; depois disso, a sincronização automática mantém cada um atualizado quando houver internet.
 - A geração com IA e a sincronização com o Sheets **sempre precisam de internet**; offline, só os bancos já salvos funcionam, e a sincronização aguarda a conexão voltar.
@@ -99,7 +114,7 @@ No painel **“Planilhas conectadas”** dá para, em cada planilha: **Sincroniz
 
 1. Extraia o zip do projeto numa pasta.
 2. No repositório, clique em **Add file → Upload files**.
-3. Arraste **todo o conteúdo** da pasta (não a pasta em si): `index.html`, `styles.css`, `app.js`, `sw.js`, `manifest.webmanifest`, `icon.svg`, `modelo-banco-perguntas.csv`, a pasta `api`, `package.json`, `vercel.json`, `.gitignore`, `.env.example` e este `README.md`.
+3. Arraste **todo o conteúdo** da pasta (não a pasta em si): `index.html`, `styles.css`, `app.js`, `modelo-planilha.js`, `sw.js`, `manifest.webmanifest`, `icon.svg`, `modelo-banco-perguntas.csv`, a pasta `api`, `package.json`, `vercel.json`, `.gitignore`, `.env.example` e este `README.md`.
    - Atenção: arquivos que começam com ponto (`.gitignore`, `.env.example`) às vezes ficam ocultos no gerenciador de arquivos. Se não conseguir arrastá-los, crie-os pelo botão **Add file → Create new file** colando o conteúdo. O `.gitignore` é importante para nunca subir chaves por acidente.
 4. Clique em **Commit changes**.
 
@@ -171,7 +186,7 @@ cp .env.example .env   # e preencha sua chave de IA no .env (só local!)
 npx vercel dev
 ```
 
-Isso sobe o site e a função `api/generate.js` juntos (a Vercel CLI pode pedir login na primeira vez). Abra o endereço local que o comando mostrar.
+Isso sobe o site e as funções `api/generate.js` e `api/modelo.js` juntos (a Vercel CLI pode pedir login na primeira vez). Abra o endereço local que o comando mostrar. Atenção: o botão **“Criar uma planilha nova”** não funciona em `localhost`, porque o visualizador do Google não alcança o modelo hospedado num endereço local — nesse caso o jogo avisa e oferece o download do modelo. Teste esse botão no link público da Vercel.
 
 > Abrir o `index.html` direto no navegador (duplo clique) mostra a tela e permite os **bancos prontos offline**, mas não a IA nem o modo offline completo: sem servidor não há como chamar a IA com segurança (a chave nunca pode ficar no navegador dos alunos), e o service worker que guarda o jogo no aparelho só funciona em `https://` ou `localhost`. Para testar o offline de verdade, use o link da Vercel ou `npx vercel dev`, abra uma vez com internet e depois desligue a rede e recarregue.
 
@@ -181,13 +196,15 @@ Isso sobe o site e a função `api/generate.js` juntos (a Vercel CLI pode pedir 
 .
 ├── index.html        # telas do professor, do jogo e do fim de partida
 ├── styles.css        # visual (azul x vermelho, arena, responsivo p/ lousa e celular)
-├── app.js            # lógica do jogo, bancos offline, importação do Sheets, sons e o gerador do modelo .xlsx formatado
+├── app.js            # lógica do jogo, bancos offline, upload de planilha, importação do Sheets e sons
+├── modelo-planilha.js # fonte única do modelo .xlsx formatado (usada pelo app.js e por api/modelo.js)
 ├── sw.js             # service worker: guarda o jogo no aparelho p/ abrir offline
 ├── manifest.webmanifest # manifesto do PWA (nome, cores, ícone, tela cheia)
 ├── icon.svg          # ícone do jogo (SVG)
-├── modelo-banco-perguntas.csv # modelo em CSV (alternativa; o .xlsx formatado é gerado pelo app.js)
+├── modelo-banco-perguntas.csv # modelo em CSV (alternativa ao .xlsx formatado)
 ├── api/
-│   └── generate.js   # função serverless da Vercel: busca fontes + gera perguntas
+│   ├── generate.js   # função serverless da Vercel: busca fontes + gera perguntas
+│   └── modelo.js     # função serverless da Vercel: hospeda o modelo .xlsx em /api/modelo p/ o botão criar planilha
 ├── package.json      # mínimo, sem dependências (só o script "dev")
 ├── vercel.json       # dá até 60s para a geração das perguntas
 ├── .env.example      # modelo das variáveis (sem chaves reais)
@@ -195,12 +212,12 @@ Isso sobe o site e a função `api/generate.js` juntos (a Vercel CLI pode pedir 
 └── README.md         # este arquivo
 ```
 
-Não há etapa de build nem dependências para instalar: a Vercel publica os arquivos estáticos e transforma `api/generate.js` numa função serverless automaticamente.
+Não há etapa de build nem dependências para instalar: a Vercel publica os arquivos estáticos e transforma `api/generate.js` e `api/modelo.js` em funções serverless automaticamente.
 
 ## Ideias de personalização
 
 - **Temas rápidos:** edite a lista `IDEAS` no início de `app.js`.
-- **Bancos prontos offline:** edite `BUILTIN_BANKS` (e `DEMO_QUESTIONS`) em `app.js`, mantendo o formato `{ question, type, options, correctIndex, explanation }`. Para os seus próprios bancos, prefira o Google Sheets — não precisa mexer no código.
+- **Bancos prontos offline:** edite `BUILTIN_BANKS` (e `DEMO_QUESTIONS`) em `app.js`, mantendo o formato `{ question, type, options, correctIndex, explanation }`. Para os seus próprios bancos, prefira enviar a planilha direto no app ou usar o Google Sheets — não precisa mexer no código.
 - **Atualizar o app nos aparelhos:** ao mudar arquivos do jogo, incremente `CACHE_VERSION` no topo de `sw.js` para os aparelhos baixarem a versão nova na próxima vez que tiverem internet.
 - **Cores e tamanhos:** as cores principais estão nas variáveis `--blue` e `--red` no topo de `styles.css`. Para lousas muito grandes, aumente os `clamp(...)` de `.panel-question` e `.option-btn`.
 - **Regras:** em `app.js`, `LOCK_MS` é o tempo de trava de quem erra, `ROPE_LIMIT` é quantas puxadas levam à meta e a pergunta dourada cai a cada 5 rodadas (`isGoldenRound`). A pontuação fica na função `answer`.

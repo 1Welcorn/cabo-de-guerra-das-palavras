@@ -5,23 +5,24 @@
  *
  * Para publicar uma atualização do app, incremente CACHE_VERSION.
  * Estratégia:
- * - instalação: precache do app shell (HTML, CSS, JS, manifesto, ícone e
- *   modelo CSV alternativo; o modelo .xlsx formatado é gerado pelo app.js,
- *   então não há arquivo novo para precachear);
+ * - instalação: precache do app shell (HTML, CSS, JS — incluindo
+ *   modelo-planilha.js, a fonte única do modelo .xlsx formatado —,
+ *   manifesto, ícone e modelo CSV alternativo);
  * - navegação: network-first, com fallback para o index em cache (abre offline);
  * - arquivos do próprio site: cache-first com atualização em segundo plano
  *   (stale-while-revalidate);
- * - NUNCA cacheia /api/generate nem respostas de outros domínios
+ * - NUNCA cacheia /api/* (generate, modelo) nem respostas de outros domínios
  *   (Google Sheets). O banco baixado da planilha é salvo explicitamente
  *   pelo app em localStorage, não aqui.
  */
-const CACHE_VERSION = 'v4-modelo-formatado-1';
+const CACHE_VERSION = 'v7-layout-navegacao-1';
 const CACHE_NAME = 'cabo-de-guerra-' + CACHE_VERSION;
 const APP_SHELL = [
   './',
   'index.html',
   'styles.css',
   'app.js',
+  'modelo-planilha.js',
   'manifest.webmanifest',
   'icon.svg',
   'modelo-banco-perguntas.csv'
@@ -51,7 +52,8 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // IA e qualquer outro domínio (incl. Google Sheets): sempre rede, sem cache.
+  // APIs do próprio site (IA, modelo) e qualquer outro domínio
+  // (incl. Google Sheets e o visualizador do Google): sempre rede, sem cache.
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes('/api/')) return;
 

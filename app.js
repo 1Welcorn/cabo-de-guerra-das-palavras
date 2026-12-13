@@ -1,5 +1,10 @@
 'use strict';
 
+/* O gerador do modelo formatado vem de modelo-planilha.js (script
+   clássico carregado antes deste; mesma fonte usada por api/modelo.js). */
+const buildTemplateWorkbookBytes =
+  globalThis.CaboTemplateModel.buildTemplateWorkbookBytes;
+
 /* ============================================================
    Cabo de Guerra das Palavras — frontend (sem dependências)
    - Online: o professor informa o tema e a função /api/generate
@@ -183,7 +188,10 @@ const els = {
   connectionsPanel: $('connectionsPanel'), connectionList: $('connectionList'),
   connectionStatus: $('connectionStatus'),
   defaultSheetStatus: $('defaultSheetStatus'), openDefaultSheetBtn: $('openDefaultSheetBtn'),
-  createSheetLink: $('createSheetLink'), downloadTemplateBtn: $('downloadTemplateBtn'),
+  createSheetLink: $('createSheetLink'), createSheetStatus: $('createSheetStatus'),
+  downloadTemplateBtn: $('downloadTemplateBtn'),
+  uploadDropZone: $('uploadDropZone'), uploadFileInput: $('uploadFileInput'),
+  uploadStatus: $('uploadStatus'),
   connectionBadge: $('connectionBadge'), offlineNotice: $('offlineNotice'), installBtn: $('installBtn'),
   muteBtn: $('muteBtn'),
   gameTopic: $('gameTopic'), gameMeta: $('gameMeta'),
@@ -351,6 +359,50 @@ function hashString(value) {
     hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
   }
   return Math.abs(hash).toString(36);
+}
+
+/*
+ * URL do botão "Criar uma planilha nova".
+ *
+ * O modelo formatado fica hospedado no próprio site, em /api/modelo
+ * (mesma origem, gerado por api/modelo.js a partir de
+ * modelo-planilha.js). O botão abre esse arquivo no visualizador do
+ * Google (docs.google.com/viewer, o endereço atual do visualizador;
+ * o antigo gview redireciona para ele). Lá, ao escolher "Abrir com
+ * Planilhas Google", a cópia fica salva no Drive da conta logada, já
+ * com o nome padrão e a estrutura do modelo — sem login no jogo e
+ * sem Google Cloud. É um caminho do Google que pode mudar, por isso
+ * a interface mantém o download do modelo como alternativa.
+ *
+ * Retorna null quando o Google não conseguiria buscar o arquivo:
+ * file://, localhost e endereços de rede local/privada. Nesses casos
+ * a interface avisa e oferece o download do modelo.
+ */
+function googleViewerTemplateUrl(locationLike) {
+  const loc = locationLike || {};
+  const protocol = String(loc.protocol || '');
+  const hostname = String(loc.hostname || '').toLowerCase();
+  const origin = String(loc.origin || '');
+  if (protocol !== 'https:' && protocol !== 'http:') return null;
+  if (!origin || origin === 'null' || !hostname) return null;
+  if (hostname === 'localhost' || hostname.endsWith('.localhost') ||
+      hostname.endsWith('.local') || hostname === '::1' ||
+      hostname === '[::1]') {
+    return null;
+  }
+  const ipv4 = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const a = Number(ipv4[1]);
+    const b = Number(ipv4[2]);
+    if (a === 10 || a === 127 || a === 0 ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) ||
+        (a === 169 && b === 254)) {
+      return null;
+    }
+  }
+  const templateUrl = origin.replace(/\/+$/, '') + '/api/modelo';
+  return 'https://docs.google.com/viewer?url=' + encodeURIComponent(templateUrl);
 }
 
 /* Parser CSV robusto: aspas, vírgulas/quebras dentro de células,
@@ -563,7 +615,8 @@ function rowsToBanks(rows, options) {
     question = validateQuestion(question);
     if (!question) { ignored++; return; }
 
-    const bankName = cell(row, 'banco') || opts.defaultBankName || cell(row, 'tema') || 'Banco do Google Sheets';
+    const bankName = cell(row, 'banco') || opts.defaultBankName || cell(row, 'tema') ||
+      (opts.origin === 'arquivo' ? 'Banco do arquivo enviado' : 'Banco do Google Sheets');
     const key = normalizeKey(bankName);
     if (!banksByKey.has(key)) {
       banksByKey.set(key, {
@@ -572,12 +625,16 @@ function rowsToBanks(rows, options) {
         topic: cell(row, 'tema') || bankName,
         grade: cell(row, 'turma') || '',
         difficulty: normalizeDifficulty(cell(row, 'dificuldade')),
-        origin: 'sheets',
+        origin: opts.origin === 'arquivo' ? 'arquivo' : 'sheets',
         demo: false,
         questions: [],
-        source: opts.source || null,
-        connectionId: opts.connectionId || null,
-        connectionOptOut: Boolean(opts.connectionOptOut),
+        source: opts.origin === 'arquivo' ? null : (opts.source || null),
+        connectionId: opts.origin === 'arquivo' ? null : (opts.connectionId || null),
+        connectionOptOut: opts.origin === 'arquivo' ? false : Boolean(opts.connectionOptOut),
+        fileName: opts.origin === 'arquivo' ? cleanText(opts.fileName, 180) : '',
+        fileKey: opts.origin === 'arquivo' ? cleanText(opts.fileKey, 300) : '',
+        contentHash: opts.origin === 'arquivo' ? cleanText(opts.contentHash, 120) : '',
+        uploadedAt: opts.origin === 'arquivo' ? (validIsoOrNull(opts.now) || null) : null,
         syncedAt: opts.now || null,
         _seen: new Set()
       });
@@ -605,410 +662,6 @@ function rowsToBanks(rows, options) {
     });
 
   return { banks, imported, ignored, fatal: null };
-}
-
-/* ============================================================
-   Modelo de planilha formatado (.xlsx gerado no navegador)
-
-   Um CSV não guarda largura de coluna nem formatação e, sem BOM,
-   o Excel abre os acentos quebrados — assusta quem abre pela
-   primeira vez. Por isso o botão "Baixar modelo de planilha"
-   gera aqui um .xlsx de verdade (OOXML: ZIP sem compressão com
-   as partes XML), sem biblioteca externa e sem arquivo binário
-   no repositório. Funciona offline, pois é só JavaScript.
-
-   A aba "Perguntas" vem primeiro (é a que o jogo lê por padrão)
-   e a aba "Como usar" explica tudo em linguagem simples.
-   Os cabeçalhos amigáveis ("Alternativa A", "Resposta correta",
-   "Explicação"...) são aceitos pelo parser via HEADER_ALIASES,
-   assim como os antigos (alternativa_a, resposta_correta...).
-   ============================================================ */
-
-const TEMPLATE_HEADERS = [
-  'Banco', 'Tema', 'Turma', 'Dificuldade', 'Pergunta', 'Tipo',
-  'Alternativa A', 'Alternativa B', 'Alternativa C', 'Alternativa D',
-  'Resposta correta', 'Explicação'
-];
-
-const TEMPLATE_ROWS = [
-  ['Animais em inglês', 'Animais em inglês', '4º ao 5º ano', 'facil', "Como se diz 'cachorro' em inglês?", 'multipla_escolha', 'Dog', 'Cat', 'Bird', 'Fish', 'A', "Cachorro em inglês é 'dog'. Exemplo: It is a dog."],
-  ['Animais em inglês', 'Animais em inglês', '4º ao 5º ano', 'facil', "Como se diz 'gato' em inglês?", 'multipla_escolha', 'Horse', 'Cat', 'Cow', 'Duck', 'Cat', "Gato em inglês é 'cat'. Exemplo: It is a cat."],
-  ['Animais em inglês', 'Animais em inglês', '4º ao 5º ano', 'facil', "'Horse' significa cavalo.", 'verdadeiro_falso', '', '', '', '', 'Verdadeiro', "Sim! 'Horse' é cavalo em inglês."],
-  ['Animais em inglês', 'Animais em inglês', '4º ao 5º ano', 'facil', "Como se diz 'vaca' em inglês?", 'multipla_escolha', 'Goat', 'Rabbit', 'Cow', 'Mouse', 'C', "Vaca em inglês é 'cow'."],
-  ['Animais em inglês', 'Animais em inglês', '4º ao 5º ano', 'facil', "Como se diz 'pato' em inglês?", 'multipla_escolha', 'Duck', 'Chicken', 'Frog', 'Snake', 'Duck', "Pato em inglês é 'duck'."],
-  ['Animais em inglês', 'Animais em inglês', '4º ao 5º ano', 'facil', "'Mouse' significa elefante.", 'verdadeiro_falso', '', '', '', '', 'Falso', "Não: 'mouse' é rato. Elefante é 'elephant'."],
-  ['Animais em inglês', 'Animais em inglês', '4º ao 5º ano', 'facil', "Como se diz 'coelho' em inglês?", 'multipla_escolha', 'Bear', 'Wolf', 'Rabbit', 'Fox', 'C', "Coelho em inglês é 'rabbit'."],
-  ['Animais em inglês', 'Animais em inglês', '4º ao 5º ano', 'facil', "Como se diz 'leão' em inglês?", 'multipla_escolha', 'Tiger', 'Lion', 'Zebra', 'Giraffe', 'Lion', "Leão em inglês é 'lion', o rei da selva."],
-  ['Frutas e comidas em inglês', 'Frutas e comidas em inglês', '4º ao 5º ano', 'facil', "Como se diz 'maçã' em inglês?", 'multipla_escolha', 'Apple', 'Banana', 'Orange', 'Lemon', 'A', "Maçã em inglês é 'apple'."],
-  ['Frutas e comidas em inglês', 'Frutas e comidas em inglês', '4º ao 5º ano', 'facil', "Como se diz 'laranja' (a fruta) em inglês?", 'multipla_escolha', 'Grape', 'Orange', 'Peach', 'Pear', 'Orange', "Laranja em inglês é 'orange', igual ao nome da cor."],
-  ['Frutas e comidas em inglês', 'Frutas e comidas em inglês', '4º ao 5º ano', 'facil', "'Banana' em inglês também é banana.", 'verdadeiro_falso', '', '', '', '', 'Verdadeiro', 'Isso mesmo: banana se escreve igual em inglês, só muda a pronúncia.'],
-  ['Frutas e comidas em inglês', 'Frutas e comidas em inglês', '4º ao 5º ano', 'facil', "Como se diz 'morango' em inglês?", 'multipla_escolha', 'Cherry', 'Strawberry', 'Watermelon', 'Pineapple', 'B', "Morango em inglês é 'strawberry'."],
-  ['Frutas e comidas em inglês', 'Frutas e comidas em inglês', '4º ao 5º ano', 'facil', "Como se diz 'pão' em inglês?", 'multipla_escolha', 'Cake', 'Bread', 'Cheese', 'Butter', 'Bread', "Pão em inglês é 'bread'."],
-  ['Frutas e comidas em inglês', 'Frutas e comidas em inglês', '4º ao 5º ano', 'facil', "Como se diz 'leite' em inglês?", 'multipla_escolha', 'Water', 'Juice', 'Milk', 'Coffee', 'C', "Leite em inglês é 'milk'."],
-  ['Frutas e comidas em inglês', 'Frutas e comidas em inglês', '4º ao 5º ano', 'facil', "'Egg' significa queijo.", 'verdadeiro_falso', '', '', '', '', 'Falso', "Não: 'egg' é ovo. Queijo é 'cheese'."],
-  ['Frutas e comidas em inglês', 'Frutas e comidas em inglês', '4º ao 5º ano', 'facil', "Como se diz 'uva' em inglês?", 'multipla_escolha', 'Grape', 'Lemon', 'Mango', 'Apple', 'Grape', "Uva em inglês é 'grape'."]
-];
-
-/* Linhas da aba "Como usar": [rótulo, texto]. A primeira é o título. */
-const TEMPLATE_HELP_ROWS = [
-  ['Como usar este modelo', ''],
-  ['Para que serve', 'Esta planilha vira o banco de perguntas do jogo Cabo de Guerra das Palavras. Você preenche as perguntas aqui, envia para o Google Sheets uma vez e depois joga em sala até sem internet. Os exemplos da aba Perguntas podem ser editados ou apagados à vontade.'],
-  ['Aba Perguntas', 'É a primeira aba e a que o jogo lê. Não apague a primeira linha (os nomes das colunas) e mantenha esta aba em primeiro lugar. Cada linha abaixo do cabeçalho é uma pergunta.'],
-  ['Banco', 'Nome do conjunto de perguntas, por exemplo "Animais em inglês". Linhas com nomes diferentes nesta coluna viram bancos separados no jogo.'],
-  ['Tema', 'Assunto da partida, por exemplo "Animais em inglês". Aparece como título quando o banco é jogado.'],
-  ['Turma', 'Turma ou faixa etária, em texto livre (exemplo: 4º ao 5º ano). Pode deixar em branco.'],
-  ['Dificuldade', 'Escolha na listinha: facil, medio ou dificil.'],
-  ['Pergunta', 'O enunciado que aparece na tela. Esta coluna é obrigatória.'],
-  ['Tipo', 'Escolha na listinha: multipla_escolha (com alternativas) ou verdadeiro_falso (a turma decide se a frase é verdadeira ou falsa).'],
-  ['Alternativa A a D', 'As opções de resposta da múltipla escolha — preencha pelo menos duas. No verdadeiro/falso, deixe as quatro em branco.'],
-  ['Resposta correta', 'Na múltipla escolha, a letra da alternativa certa (A, B, C ou D) ou o texto exato dela. No verdadeiro/falso, escreva Verdadeiro ou Falso. Esta coluna é obrigatória.'],
-  ['Explicação', 'Frase curta mostrada depois da rodada, para revisar com a turma. Exemplo: "Cachorro em inglês é \'dog\'."'],
-  ['Adicionar perguntas', 'É só continuar escrevendo nas linhas seguintes, uma pergunta por linha. As colunas Dificuldade, Tipo e Resposta correta têm listinha para escolher, mas você também pode digitar. Linhas em branco são ignoradas pelo jogo.'],
-  ['Enviar para o Google Sheets', 'Opção 1: salve este arquivo e, no Google Drive, clique em Novo → Fazer upload, depois abra o arquivo e escolha abrir com o Planilhas Google. Opção 2: crie uma planilha nova no Google Sheets e use Arquivo → Importar para trazer este modelo.'],
-  ['Compartilhar', 'Na planilha do Google Sheets, clique em Compartilhar e mude o acesso geral para "Qualquer pessoa com o link", na função Leitor. Sem isso o jogo não consegue baixar as perguntas.'],
-  ['Conectar no jogo', 'Copie o link da planilha, volte ao jogo (com internet), cole o link em Configurações da planilha e clique em "Baixar e salvar para jogar offline". Deixe a sincronização automática ligada para as mudanças chegarem sozinhas quando houver internet.'],
-  ['Atenção', 'Quem tiver o link da planilha consegue ver as perguntas e as respostas. Compartilhe só com quem deve ver e nunca coloque dados pessoais de alunos na planilha.']
-];
-
-function xmlEscape(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function utf8Bytes(text) {
-  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(text);
-  const encoded = unescape(encodeURIComponent(text));
-  const bytes = new Uint8Array(encoded.length);
-  for (let i = 0; i < encoded.length; i++) bytes[i] = encoded.charCodeAt(i);
-  return bytes;
-}
-
-const CRC32_TABLE = (() => {
-  const table = new Int32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
-    table[n] = c;
-  }
-  return table;
-})();
-
-function crc32(bytes) {
-  let crc = -1;
-  for (let i = 0; i < bytes.length; i++) {
-    crc = (crc >>> 8) ^ CRC32_TABLE[(crc ^ bytes[i]) & 0xFF];
-  }
-  return (crc ^ -1) >>> 0;
-}
-
-/* ZIP mínimo, sem compressão (método "stored"): suficiente para o XLSX. */
-function zipStore(files) {
-  const chunks = [];
-  const central = [];
-  let offset = 0;
-  const dosDate = ((2024 - 1980) << 9) | (1 << 5) | 1; // 2024-01-01
-  const dosTime = 0;
-
-  function u16(value) { return [value & 0xFF, (value >>> 8) & 0xFF]; }
-  function u32(value) {
-    return [value & 0xFF, (value >>> 8) & 0xFF, (value >>> 16) & 0xFF, (value >>> 24) & 0xFF];
-  }
-
-  files.forEach((file) => {
-    const nameBytes = utf8Bytes(file.name);
-    const data = utf8Bytes(file.text);
-    const crc = crc32(data);
-
-    const local = new Uint8Array([].concat(
-      u32(0x04034B50), u16(20), u16(0x0800), u16(0), u16(dosTime), u16(dosDate),
-      u32(crc), u32(data.length), u32(data.length),
-      u16(nameBytes.length), u16(0)
-    ));
-    chunks.push(local, nameBytes, data);
-
-    const centralHeader = new Uint8Array([].concat(
-      u32(0x02014B50), u16(20), u16(20), u16(0x0800), u16(0), u16(dosTime), u16(dosDate),
-      u32(crc), u32(data.length), u32(data.length),
-      u16(nameBytes.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(offset)
-    ));
-    central.push(centralHeader, nameBytes);
-    offset += local.length + nameBytes.length + data.length;
-  });
-
-  let centralSize = 0;
-  central.forEach((chunk) => { centralSize += chunk.length; });
-  const end = new Uint8Array([].concat(
-    u32(0x06054B50), u16(0), u16(0), u16(files.length), u16(files.length),
-    u32(centralSize), u32(offset), u16(0)
-  ));
-
-  let total = offset + centralSize + end.length;
-  const out = new Uint8Array(total);
-  let pos = 0;
-  chunks.concat(central, [end]).forEach((chunk) => {
-    out.set(chunk, pos);
-    pos += chunk.length;
-  });
-  return out;
-}
-
-function columnLetter(index) { // 0 -> A
-  let letter = '';
-  let n = index + 1;
-  while (n > 0) {
-    const rest = (n - 1) % 26;
-    letter = String.fromCharCode(65 + rest) + letter;
-    n = Math.floor((n - 1) / 26);
-  }
-  return letter;
-}
-
-/* Índices de estilo (cellXfs em styles.xml):
-   0 padrão · 1 cabeçalho · 2 texto · 3 texto alternado ·
-   4 centralizado · 5 centralizado alternado ·
-   6 título da ajuda · 7 rótulo da ajuda · 8 texto da ajuda */
-function sheetCellXml(rowNumber, colIndex, value, styleIndex) {
-  const ref = columnLetter(colIndex) + rowNumber;
-  const style = styleIndex ? ' s="' + styleIndex + '"' : '';
-  const text = String(value == null ? '' : value);
-  if (text === '') return '<c r="' + ref + '"' + style + '/>';
-  return '<c r="' + ref + '"' + style + ' t="inlineStr"><is><t xml:space="preserve">' +
-    xmlEscape(text) + '</t></is></c>';
-}
-
-function templateQuestionsSheetXml() {
-  const widths = [24, 24, 16, 14, 46, 20, 18, 18, 18, 18, 16, 48];
-  const centeredCols = new Set([2, 3, 5, 10]); // Turma, Dificuldade, Tipo, Resposta
-  const blankRows = 20; // linhas vazias já formatadas para continuar preenchendo
-  const lastRow = 1 + TEMPLATE_ROWS.length + blankRows;
-
-  let cols = '<cols>';
-  widths.forEach((width, i) => {
-    cols += '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + width + '" customWidth="1"/>';
-  });
-  cols += '</cols>';
-
-  let rows = '<row r="1" ht="32" customHeight="1">' +
-    TEMPLATE_HEADERS.map((header, i) => sheetCellXml(1, i, header, 1)).join('') + '</row>';
-
-  TEMPLATE_ROWS.forEach((values, rowIndex) => {
-    const rowNumber = rowIndex + 2;
-    const alt = rowIndex % 2 === 1;
-    const lines = Math.max(
-      Math.ceil(String(values[4]).length / 44),
-      Math.ceil(String(values[11]).length / 46),
-      Math.ceil(String(values[0]).length / 22)
-    );
-    const height = Math.min(64, Math.max(34, lines * 15 + 10));
-    rows += '<row r="' + rowNumber + '" ht="' + height + '" customHeight="1">' +
-      values.map((value, colIndex) => sheetCellXml(
-        rowNumber, colIndex, value,
-        centeredCols.has(colIndex) ? (alt ? 5 : 4) : (alt ? 3 : 2)
-      )).join('') + '</row>';
-  });
-
-  for (let i = 0; i < blankRows; i++) {
-    const rowNumber = TEMPLATE_ROWS.length + 2 + i;
-    const alt = (TEMPLATE_ROWS.length + i) % 2 === 1;
-    rows += '<row r="' + rowNumber + '" ht="30" customHeight="1">' +
-      TEMPLATE_HEADERS.map((unused, colIndex) => sheetCellXml(
-        rowNumber, colIndex, '',
-        centeredCols.has(colIndex) ? (alt ? 5 : 4) : (alt ? 3 : 2)
-      )).join('') + '</row>';
-  }
-
-  const validations =
-    '<dataValidations count="3">' +
-    '<dataValidation type="list" allowBlank="1" showErrorMessage="0" ' +
-    'promptTitle="Dificuldade" prompt="Escolha: facil, medio ou dificil." sqref="D2:D201">' +
-    '<formula1>"facil,medio,dificil"</formula1></dataValidation>' +
-    '<dataValidation type="list" allowBlank="1" showErrorMessage="0" ' +
-    'promptTitle="Tipo" prompt="multipla_escolha usa as alternativas; verdadeiro_falso deixa as alternativas em branco." sqref="F2:F201">' +
-    '<formula1>"multipla_escolha,verdadeiro_falso"</formula1></dataValidation>' +
-    '<dataValidation type="list" allowBlank="1" showErrorMessage="0" ' +
-    'promptTitle="Resposta correta" prompt="Letra da alternativa certa (A a D) ou Verdadeiro/Falso. Também pode escrever o texto exato da alternativa." sqref="K2:K201">' +
-    '<formula1>"A,B,C,D,Verdadeiro,Falso"</formula1></dataValidation>' +
-    '</dataValidations>';
-
-  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
-    '<dimension ref="A1:L' + lastRow + '"/>' +
-    '<sheetViews><sheetView workbookViewId="0">' +
-    '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' +
-    '<selection pane="bottomLeft" activeCell="A2" sqref="A2"/>' +
-    '</sheetView></sheetViews>' +
-    '<sheetFormatPr defaultRowHeight="30"/>' +
-    cols +
-    '<sheetData>' + rows + '</sheetData>' +
-    '<autoFilter ref="A1:L' + lastRow + '"/>' +
-    validations +
-    '<pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>' +
-    '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' +
-    '</worksheet>';
-}
-
-function templateHelpSheetXml() {
-  let rows = '';
-  TEMPLATE_HELP_ROWS.forEach((pair, index) => {
-    const rowNumber = index + 1;
-    if (index === 0) {
-      rows += '<row r="1" ht="30" customHeight="1">' +
-        sheetCellXml(1, 0, pair[0], 6) + sheetCellXml(1, 1, '', 6) + '</row>';
-      return;
-    }
-    const lines = Math.max(1, Math.ceil(String(pair[1]).length / 92));
-    const height = Math.max(32, lines * 15 + 12);
-    rows += '<row r="' + rowNumber + '" ht="' + height + '" customHeight="1">' +
-      sheetCellXml(rowNumber, 0, pair[0], 7) +
-      sheetCellXml(rowNumber, 1, pair[1], 8) + '</row>';
-  });
-
-  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
-    '<dimension ref="A1:B' + TEMPLATE_HELP_ROWS.length + '"/>' +
-    '<sheetViews><sheetView workbookViewId="0">' +
-    '<selection activeCell="A1" sqref="A1"/></sheetView></sheetViews>' +
-    '<sheetFormatPr defaultRowHeight="30"/>' +
-    '<cols><col min="1" max="1" width="28" customWidth="1"/>' +
-    '<col min="2" max="2" width="96" customWidth="1"/></cols>' +
-    '<sheetData>' + rows + '</sheetData>' +
-    '<mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells>' +
-    '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>' +
-    '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>' +
-    '</worksheet>';
-}
-
-function templateStylesXml() {
-  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<fonts count="4">' +
-    '<font><sz val="11"/><name val="Calibri"/></font>' +
-    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
-    '<font><b/><sz val="11"/><color rgb="FF1E3A5F"/><name val="Calibri"/></font>' +
-    '<font><b/><sz val="15"/><color rgb="FF1D4ED8"/><name val="Calibri"/></font>' +
-    '</fonts>' +
-    '<fills count="5">' +
-    '<fill><patternFill patternType="none"/></fill>' +
-    '<fill><patternFill patternType="gray125"/></fill>' +
-    '<fill><patternFill patternType="solid"><fgColor rgb="FF2563EB"/><bgColor rgb="FF2563EB"/></patternFill></fill>' +
-    '<fill><patternFill patternType="solid"><fgColor rgb="FFEFF6FF"/><bgColor rgb="FFEFF6FF"/></patternFill></fill>' +
-    '<fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/><bgColor rgb="FFDBEAFE"/></patternFill></fill>' +
-    '</fills>' +
-    '<borders count="2">' +
-    '<border><left/><right/><top/><bottom/><diagonal/></border>' +
-    '<border>' +
-    '<left style="thin"><color rgb="FFD7E0EC"/></left>' +
-    '<right style="thin"><color rgb="FFD7E0EC"/></right>' +
-    '<top style="thin"><color rgb="FFD7E0EC"/></top>' +
-    '<bottom style="thin"><color rgb="FFD7E0EC"/></bottom>' +
-    '<diagonal/></border>' +
-    '</borders>' +
-    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="9">' +
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
-    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="2" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
-    '</cellXfs>' +
-    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
-    '</styleSheet>';
-}
-
-/* Gera os bytes do modelo .xlsx formatado (aba Perguntas + aba Como usar). */
-function buildTemplateWorkbookBytes() {
-  const contentTypes =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
-    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-    '<Default Extension="xml" ContentType="application/xml"/>' +
-    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
-    '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
-    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
-    '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
-    '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>' +
-    '</Types>';
-
-  const rootRels =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
-    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' +
-    '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>' +
-    '</Relationships>';
-
-  const workbook =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
-    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-    '<bookViews><workbookView activeTab="0"/></bookViews>' +
-    '<sheets>' +
-    '<sheet name="Perguntas" sheetId="1" r:id="rId1"/>' +
-    '<sheet name="Como usar" sheetId="2" r:id="rId2"/>' +
-    '</sheets>' +
-    '<definedNames>' +
-    '<definedName name="_xlnm.Print_Titles" localSheetId="0">Perguntas!$1:$1</definedName>' +
-    '</definedNames>' +
-    '</workbook>';
-
-  const workbookRels =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
-    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' +
-    '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
-    '</Relationships>';
-
-  const coreProps =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ' +
-    'xmlns:dc="http://purl.org/dc/elements/1.1/">' +
-    '<dc:title>Modelo de banco de perguntas — Cabo de Guerra das Palavras</dc:title>' +
-    '<dc:creator>Cabo de Guerra das Palavras</dc:creator>' +
-    '</cp:coreProperties>';
-
-  const appProps =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">' +
-    '<Application>Cabo de Guerra das Palavras</Application>' +
-    '</Properties>';
-
-  return zipStore([
-    { name: '[Content_Types].xml', text: contentTypes },
-    { name: '_rels/.rels', text: rootRels },
-    { name: 'xl/workbook.xml', text: workbook },
-    { name: 'xl/_rels/workbook.xml.rels', text: workbookRels },
-    { name: 'xl/worksheets/sheet1.xml', text: templateQuestionsSheetXml() },
-    { name: 'xl/worksheets/sheet2.xml', text: templateHelpSheetXml() },
-    { name: 'xl/styles.xml', text: templateStylesXml() },
-    { name: 'docProps/core.xml', text: coreProps },
-    { name: 'docProps/app.xml', text: appProps }
-  ]);
-}
-
-/*
- * Versão CSV do mesmo modelo (alternativa): BOM UTF-8 + ponto e vírgula,
- * para o Excel em português abrir com acentos e colunas certos no clique
- * duplo. O arquivo modelo-banco-perguntas.csv do projeto tem este conteúdo.
- */
-function buildTemplateCsvText() {
-  const quote = (value) => {
-    const text = String(value == null ? '' : value);
-    return /[";,\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
-  };
-  const lines = [TEMPLATE_HEADERS].concat(TEMPLATE_ROWS)
-    .map((row) => row.map(quote).join(';'));
-  return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 
 /*
@@ -1725,6 +1378,593 @@ function createSheetSyncCoordinator(deps) {
   };
 }
 
+
+/* ---------- envio direto de planilha do aparelho (.xlsx/.csv) ---------- */
+
+const MAX_UPLOAD_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_XLSX_ZIP_ENTRIES = 200;
+const MAX_XLSX_ENTRY_BYTES = 10 * 1024 * 1024;
+const MAX_XLSX_TOTAL_BYTES = 20 * 1024 * 1024;
+const MAX_UPLOAD_ROWS = 5000;
+const MAX_UPLOAD_COLUMNS = 64;
+
+function uploadError(message, code) {
+  const err = new Error(message);
+  err.code = code || 'UPLOAD_INVALID_FILE';
+  return err;
+}
+
+function uploadFileExtension(fileName) {
+  const base = String(fileName || '').split(/[\\/]/).pop() || '';
+  const match = base.toLowerCase().match(/\.([a-z0-9]+)$/);
+  return match ? match[1] : '';
+}
+
+function uploadDisplayName(fileName) {
+  return cleanText(String(fileName || '').split(/[\\/]/).pop(), 180) || 'planilha enviada';
+}
+
+function normalizedUploadBaseName(fileName) {
+  const display = uploadDisplayName(fileName);
+  const base = display.replace(/\.(xlsx|csv)$/i, '');
+  return normalizeKey(base) || 'planilha';
+}
+
+function uploadFileKey(fileName) {
+  const base = normalizedUploadBaseName(fileName);
+  return 'arquivo:' + base + ':' + hashString(base);
+}
+
+function validateUploadedFileMeta(fileName, size) {
+  const displayName = uploadDisplayName(fileName);
+  const extension = uploadFileExtension(displayName);
+  const byteSize = Number(size);
+  if (!Number.isFinite(byteSize) || byteSize <= 0) {
+    throw uploadError('Esse arquivo está vazio. Escolha a planilha preenchida (.xlsx ou .csv) e tente de novo.', 'UPLOAD_EMPTY_FILE');
+  }
+  if (byteSize > MAX_UPLOAD_FILE_BYTES) {
+    throw uploadError(
+      'Esse arquivo é grande demais para enviar direto no jogo (limite de 5 MB). ' +
+      'Apague imagens/abas que não sejam das perguntas, salve como .xlsx ou .csv e tente de novo.',
+      'UPLOAD_FILE_TOO_LARGE'
+    );
+  }
+  if (extension === 'xlsx' || extension === 'csv') {
+    return { fileName: displayName, extension, size: byteSize };
+  }
+  if (['xls', 'xlsm', 'xlsb', 'ods', 'numbers', 'tsv'].includes(extension)) {
+    throw uploadError(
+      'O jogo lê arquivos .xlsx e .csv. Abra “' + displayName + '” no Excel, LibreOffice ou Google Sheets, ' +
+      'salve/exporte como .xlsx (recomendado) ou .csv e envie esse arquivo aqui.',
+      'UPLOAD_UNSUPPORTED_FORMAT'
+    );
+  }
+  throw uploadError(
+    'Não reconheci esse formato. Envie a planilha como .xlsx (recomendado) ou .csv — ' +
+    'por exemplo, o modelo formatado depois de preenchido.',
+    'UPLOAD_UNSUPPORTED_FORMAT'
+  );
+}
+
+function hashBytes(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  let fnv = 0x811c9dc5;
+  let djb = 5381;
+  for (let i = 0; i < data.length; i++) {
+    fnv ^= data[i];
+    fnv = Math.imul(fnv, 0x01000193);
+    djb = Math.imul(djb, 33) ^ data[i];
+  }
+  return data.length.toString(36) + '-' +
+    (fnv >>> 0).toString(16).padStart(8, '0') +
+    (djb >>> 0).toString(16).padStart(8, '0');
+}
+
+let crc32Table = null;
+function crc32Bytes(bytes) {
+  if (!crc32Table) {
+    crc32Table = [];
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      crc32Table[n] = c >>> 0;
+    }
+  }
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc = crc32Table[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+async function inflateRawBytes(data, expectedSize, inflateRawImpl) {
+  const limit = Math.max(expectedSize || 0, 0);
+  if (inflateRawImpl) {
+    const output = await inflateRawImpl(data);
+    const bytes = output instanceof Uint8Array ? output : new Uint8Array(output || []);
+    if (bytes.length > MAX_XLSX_ENTRY_BYTES) {
+      throw uploadError('Essa planilha descomprime para um tamanho grande demais para ler com segurança. Salve uma cópia só com a aba das perguntas, como .xlsx ou .csv.', 'XLSX_TOO_LARGE');
+    }
+    return bytes;
+  }
+  if (typeof DecompressionStream === 'undefined' || typeof Response === 'undefined') {
+    throw uploadError(
+      'Este navegador não consegue abrir o .xlsx compactado. Atualize o navegador ou salve/exporte a planilha como .csv e envie o .csv aqui.',
+      'XLSX_DEFLATE_UNSUPPORTED'
+    );
+  }
+  let stream;
+  try {
+    const source = typeof Blob !== 'undefined'
+      ? new Blob([data]).stream()
+      : new Response(data).body;
+    stream = source.pipeThrough(new DecompressionStream('deflate-raw'));
+  } catch (e) {
+    throw uploadError(
+      'Este navegador não consegue abrir o .xlsx compactado. Atualize o navegador ou salve/exporte a planilha como .csv e envie o .csv aqui.',
+      'XLSX_DEFLATE_UNSUPPORTED'
+    );
+  }
+  const reader = stream.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      const chunk = part.value instanceof Uint8Array ? part.value : new Uint8Array(part.value || []);
+      total += chunk.length;
+      if (total > MAX_XLSX_ENTRY_BYTES || (limit && total > limit)) {
+        try { await reader.cancel(); } catch (e) { /* ignora */ }
+        throw uploadError('Essa planilha descomprime para um tamanho grande demais para ler com segurança. Salve uma cópia só com a aba das perguntas, como .xlsx ou .csv.', 'XLSX_TOO_LARGE');
+      }
+      chunks.push(chunk);
+    }
+  } catch (err) {
+    if (err && err.code === 'XLSX_TOO_LARGE') throw err;
+    throw uploadError('Não consegui abrir esse .xlsx: ele parece corrompido. Abra a planilha, salve uma cópia nova como .xlsx ou .csv e tente de novo.', 'XLSX_CORRUPT');
+  }
+  const output = new Uint8Array(total);
+  let offset = 0;
+  chunks.forEach((chunk) => { output.set(chunk, offset); offset += chunk.length; });
+  return output;
+}
+
+function readZipDirectory(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  const corrupt = () => uploadError(
+    'Não consegui abrir esse .xlsx: ele parece corrompido ou não é uma planilha do Excel. ' +
+    'Abra a planilha, salve uma cópia nova como .xlsx ou .csv e tente de novo.',
+    'XLSX_CORRUPT'
+  );
+  if (data.length < 22) throw corrupt();
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const u16 = (offset) => view.getUint16(offset, true);
+  const u32 = (offset) => view.getUint32(offset, true);
+
+  let eocd = -1;
+  const scanStart = Math.max(0, data.length - 22 - 65535);
+  for (let i = data.length - 22; i >= scanStart; i--) {
+    if (u32(i) === 0x06054b50 && i + 22 + u16(i + 20) === data.length) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw corrupt();
+  if (u16(eocd + 4) !== 0 || u16(eocd + 6) !== 0) throw corrupt();
+
+  const entryCount = u16(eocd + 10);
+  const directorySize = u32(eocd + 12);
+  const directoryOffset = u32(eocd + 16);
+  if (entryCount > MAX_XLSX_ZIP_ENTRIES) {
+    throw uploadError('Esse .xlsx tem arquivos internos demais para ler com segurança. Salve uma cópia só com as abas das perguntas, como .xlsx ou .csv.', 'XLSX_TOO_LARGE');
+  }
+  if (directoryOffset + directorySize > data.length || directoryOffset + directorySize > eocd) {
+    throw corrupt();
+  }
+
+  const decoder = new TextDecoder('utf-8');
+  const entries = new Map();
+  let offset = directoryOffset;
+  let totalUncompressed = 0;
+  for (let index = 0; index < entryCount; index++) {
+    if (offset + 46 > data.length || u32(offset) !== 0x02014b50) throw corrupt();
+    const flags = u16(offset + 8);
+    const method = u16(offset + 10);
+    const crc = u32(offset + 16);
+    const compressedSize = u32(offset + 20);
+    const uncompressedSize = u32(offset + 24);
+    const nameLength = u16(offset + 28);
+    const extraLength = u16(offset + 30);
+    const commentLength = u16(offset + 32);
+    const localOffset = u32(offset + 42);
+    const nameStart = offset + 46;
+    const nameEnd = nameStart + nameLength;
+    if (nameEnd + extraLength + commentLength > data.length) throw corrupt();
+    const name = decoder.decode(data.subarray(nameStart, nameEnd)).replace(/\\/g, '/');
+    if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff || localOffset === 0xffffffff) {
+      throw uploadError('Esse .xlsx usa um formato de ZIP grande demais para o jogo ler. Salve uma cópia menor, só com as perguntas, como .xlsx ou .csv.', 'XLSX_TOO_LARGE');
+    }
+    if (uncompressedSize > MAX_XLSX_ENTRY_BYTES) {
+      throw uploadError('Essa planilha tem uma parte interna grande demais para ler com segurança. Apague imagens/abas pesadas, salve como .xlsx ou .csv e tente de novo.', 'XLSX_TOO_LARGE');
+    }
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > MAX_XLSX_TOTAL_BYTES) {
+      throw uploadError('Essa planilha descomprime para um tamanho grande demais para ler com segurança. Salve uma cópia só com as perguntas, como .xlsx ou .csv.', 'XLSX_TOO_LARGE');
+    }
+    if (name && !name.endsWith('/')) {
+      entries.set(name, {
+        name, flags, method, crc, compressedSize, uncompressedSize, localOffset
+      });
+    }
+    offset = nameEnd + extraLength + commentLength;
+  }
+  return { data, view, entries };
+}
+
+async function extractZipEntry(directory, entry, options) {
+  const opts = options || {};
+  const data = directory.data;
+  const view = directory.view;
+  const corrupt = () => uploadError(
+    'Não consegui abrir esse .xlsx: ele parece corrompido. Abra a planilha, salve uma cópia nova como .xlsx ou .csv e tente de novo.',
+    'XLSX_CORRUPT'
+  );
+  if (!entry) throw corrupt();
+  if (entry.flags & 0x1) {
+    throw uploadError('Esse .xlsx está protegido por senha. Remova a senha ou salve uma cópia sem proteção, como .xlsx ou .csv, e tente de novo.', 'XLSX_PASSWORD');
+  }
+  const offset = entry.localOffset;
+  if (offset + 30 > data.length || view.getUint32(offset, true) !== 0x04034b50) throw corrupt();
+  const nameLength = view.getUint16(offset + 26, true);
+  const extraLength = view.getUint16(offset + 28, true);
+  const dataStart = offset + 30 + nameLength + extraLength;
+  const dataEnd = dataStart + entry.compressedSize;
+  if (dataStart > data.length || dataEnd > data.length) throw corrupt();
+  const compressed = data.subarray(dataStart, dataEnd);
+
+  let output;
+  if (entry.method === 0) {
+    output = new Uint8Array(compressed);
+  } else if (entry.method === 8) {
+    output = await inflateRawBytes(compressed, entry.uncompressedSize, opts.inflateRaw);
+  } else {
+    throw uploadError(
+      'Esse .xlsx usa uma compactação que o jogo não lê. Abra a planilha e salve/exporte uma cópia como .xlsx ou .csv, depois envie essa cópia aqui.',
+      'XLSX_UNSUPPORTED_COMPRESSION'
+    );
+  }
+  if (output.length !== entry.uncompressedSize || crc32Bytes(output) !== entry.crc) {
+    throw corrupt();
+  }
+  return output;
+}
+
+function decodeXmlEntities(text) {
+  return String(text == null ? '' : text).replace(
+    /&(#x[0-9a-fA-F]+|#\d+|lt|gt|quot|apos|amp);/g,
+    (match, entity) => {
+      if (entity === 'lt') return '<';
+      if (entity === 'gt') return '>';
+      if (entity === 'quot') return '"';
+      if (entity === 'apos') return "'";
+      if (entity === 'amp') return '&';
+      const code = entity.toLowerCase().startsWith('#x')
+        ? parseInt(entity.slice(2), 16)
+        : parseInt(entity.slice(1), 10);
+      if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return '';
+      try { return String.fromCodePoint(code); } catch (e) { return ''; }
+    }
+  );
+}
+
+function xmlAttrValue(attrs, name) {
+  const pattern = new RegExp(
+    '(?:^|\\s)(?:[A-Za-z_][\\w.-]*:)?' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
+    '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')'
+  );
+  const match = String(attrs || '').match(pattern);
+  if (!match) return '';
+  return decodeXmlEntities(match[1] !== undefined ? match[1] : (match[2] || ''));
+}
+
+function xmlTagBlocks(xml, localName) {
+  const blocks = [];
+  const pattern = new RegExp(
+    '<(?:[A-Za-z_][\\w.-]*:)?' + localName + '\\b([^>]*?)(\\/>|>([\\s\\S]*?)<\\/(?:[A-Za-z_][\\w.-]*:)?' + localName + '\\s*>)',
+    'g'
+  );
+  let match;
+  while ((match = pattern.exec(String(xml || ''))) !== null) {
+    blocks.push({
+      attrs: match[1] || '',
+      inner: match[3] || '',
+      selfClosing: match[2] === '/>'
+    });
+    if (blocks.length > 100000) break;
+  }
+  return blocks;
+}
+
+function xmlInnerText(inner) {
+  const withoutCdata = String(inner || '').replace(
+    /<!\[CDATA\[([\s\S]*?)\]\]>/g,
+    (match, content) => content
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+  );
+  return decodeXmlEntities(withoutCdata.replace(/<[^>]*>/g, ''));
+}
+
+function xmlRichText(inner) {
+  const withoutPhonetic = String(inner || '').replace(
+    /<(?:[A-Za-z_][\w.-]*:)?rPh\b[^>]*>[\s\S]*?<\/(?:[A-Za-z_][\w.-]*:)?rPh\s*>/g,
+    ''
+  );
+  const textBlocks = xmlTagBlocks(withoutPhonetic, 't');
+  if (!textBlocks.length) return xmlInnerText(withoutPhonetic);
+  return textBlocks.map((block) => xmlInnerText(block.inner)).join('');
+}
+
+function parseSharedStrings(xml) {
+  const items = xmlTagBlocks(xml, 'si');
+  if (items.length > 50000) {
+    throw uploadError('Essa planilha tem textos demais para ler com segurança. Salve uma cópia só com as perguntas, como .xlsx ou .csv.', 'XLSX_TOO_LARGE');
+  }
+  return items.map((item) => xmlRichText(item.inner));
+}
+
+function normalizeZipPath(path) {
+  const parts = [];
+  String(path || '').replace(/\\/g, '/').split('/').forEach((part) => {
+    if (!part || part === '.') return;
+    if (part === '..') parts.pop();
+    else parts.push(part);
+  });
+  return parts.join('/');
+}
+
+function resolveWorkbookTarget(target) {
+  const clean = String(target || '').trim();
+  if (!clean) return '';
+  if (clean.startsWith('/')) return normalizeZipPath(clean);
+  if (clean.startsWith('xl/')) return normalizeZipPath(clean);
+  return normalizeZipPath('xl/' + clean);
+}
+
+function parseWorkbookSheets(workbookXml, relsXml) {
+  const relationships = new Map();
+  xmlTagBlocks(relsXml || '', 'Relationship').forEach((rel) => {
+    const id = xmlAttrValue(rel.attrs, 'Id');
+    const target = xmlAttrValue(rel.attrs, 'Target');
+    if (id && target) relationships.set(id, resolveWorkbookTarget(target));
+  });
+
+  const sheets = xmlTagBlocks(workbookXml || '', 'sheet').slice(0, 50).map((sheet, index) => {
+    const relationshipId = xmlAttrValue(sheet.attrs, 'id');
+    return {
+      name: xmlAttrValue(sheet.attrs, 'name') || ('Aba ' + (index + 1)),
+      path: relationships.get(relationshipId) ||
+        ('xl/worksheets/sheet' + (index + 1) + '.xml')
+    };
+  });
+  return sheets;
+}
+
+function chooseWorksheet(sheets) {
+  const list = Array.isArray(sheets) ? sheets : [];
+  return list.find((sheet) => normalizeKey(sheet.name) === 'perguntas') ||
+    list.find((sheet) => normalizeKey(sheet.name) !== 'como usar') ||
+    list[0] || null;
+}
+
+function columnIndexFromCellRef(ref) {
+  const match = String(ref || '').match(/^([A-Za-z]+)/);
+  if (!match) return -1;
+  let index = 0;
+  const letters = match[1].toUpperCase();
+  for (let i = 0; i < letters.length; i++) {
+    index = index * 26 + (letters.charCodeAt(i) - 64);
+  }
+  return index - 1;
+}
+
+function parseWorksheetRows(xml, sharedStrings) {
+  const rowBlocks = xmlTagBlocks(xml || '', 'row');
+  if (rowBlocks.length > MAX_UPLOAD_ROWS) {
+    throw uploadError(
+      'Essa planilha tem linhas demais para enviar direto no jogo (limite de ' + MAX_UPLOAD_ROWS + ' linhas). ' +
+      'Divida em arquivos menores ou apague linhas que não sejam perguntas.',
+      'UPLOAD_TOO_MANY_ROWS'
+    );
+  }
+  const shared = Array.isArray(sharedStrings) ? sharedStrings : [];
+
+  return rowBlocks.map((rowBlock) => {
+    const row = [];
+    let nextColumn = 0;
+    xmlTagBlocks(rowBlock.inner, 'c').forEach((cellBlock) => {
+      const ref = xmlAttrValue(cellBlock.attrs, 'r');
+      const refColumn = columnIndexFromCellRef(ref);
+      const column = refColumn >= 0 ? refColumn : nextColumn;
+      nextColumn = column + 1;
+      if (column >= MAX_UPLOAD_COLUMNS) return;
+
+      const type = xmlAttrValue(cellBlock.attrs, 't');
+      let value = '';
+      if (type === 'inlineStr') {
+        const inline = xmlTagBlocks(cellBlock.inner, 'is')[0];
+        value = xmlRichText(inline ? inline.inner : cellBlock.inner);
+      } else {
+        const valueBlock = xmlTagBlocks(cellBlock.inner, 'v')[0];
+        const rawValue = valueBlock ? xmlInnerText(valueBlock.inner).trim() : '';
+        if (type === 's') {
+          const sharedIndex = Number(rawValue);
+          value = Number.isInteger(sharedIndex) && shared[sharedIndex] !== undefined
+            ? shared[sharedIndex]
+            : '';
+        } else if (type === 'b') {
+          value = rawValue === '1' || /^true$/i.test(rawValue) ? 'Verdadeiro' : 'Falso';
+        } else if (type === 'e') {
+          value = '';
+        } else if (type === 'str' || type === 'd') {
+          value = rawValue;
+        } else if (/^-?\d+\.0+$/.test(rawValue)) {
+          value = rawValue.replace(/\.0+$/, '');
+        } else {
+          value = rawValue;
+        }
+      }
+      while (row.length <= column) row.push('');
+      row[column] = value;
+    });
+    return row;
+  });
+}
+
+async function parseXlsxToRows(bytes, options) {
+  const opts = options || {};
+  const directory = readZipDirectory(bytes);
+  const workbookEntry = directory.entries.get('xl/workbook.xml');
+  if (!workbookEntry) {
+    throw uploadError(
+      'Não consegui abrir esse arquivo como planilha .xlsx. Abra a planilha, salve uma cópia como .xlsx ou .csv e tente de novo.',
+      'XLSX_CORRUPT'
+    );
+  }
+  const decoder = new TextDecoder('utf-8');
+  const workbookXml = decoder.decode(await extractZipEntry(directory, workbookEntry, opts));
+  const relsEntry = directory.entries.get('xl/_rels/workbook.xml.rels');
+  const relsXml = relsEntry
+    ? decoder.decode(await extractZipEntry(directory, relsEntry, opts))
+    : '';
+  const sheets = parseWorkbookSheets(workbookXml, relsXml);
+  const chosen = chooseWorksheet(sheets);
+  if (!chosen) {
+    throw uploadError('Essa planilha não tem nenhuma aba para ler. Use o modelo formatado, na aba Perguntas, e tente de novo.', 'XLSX_NO_SHEET');
+  }
+  const sheetEntry = directory.entries.get(chosen.path);
+  if (!sheetEntry) {
+    throw uploadError('Não consegui abrir a aba “' + chosen.name + '” desse .xlsx. Salve uma cópia nova como .xlsx ou .csv e tente de novo.', 'XLSX_CORRUPT');
+  }
+
+  let sharedStrings = [];
+  const sharedEntry = directory.entries.get('xl/sharedStrings.xml');
+  if (sharedEntry) {
+    sharedStrings = parseSharedStrings(
+      decoder.decode(await extractZipEntry(directory, sharedEntry, opts))
+    );
+  }
+  const sheetXml = decoder.decode(await extractZipEntry(directory, sheetEntry, opts));
+  return {
+    rows: parseWorksheetRows(sheetXml, sharedStrings),
+    sheetName: chosen.name,
+    sheetNames: sheets.map((sheet) => sheet.name)
+  };
+}
+
+function decodeUploadedCsvBytes(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(data);
+  } catch (e) {
+    try {
+      return new TextDecoder('windows-1252').decode(data);
+    } catch (ignored) {
+      return new TextDecoder('utf-8').decode(data);
+    }
+  }
+}
+
+async function parseUploadedSpreadsheetBytes(fileName, bytes, options) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  const meta = validateUploadedFileMeta(fileName, data.length);
+  if (meta.extension === 'csv') {
+    const rows = parseCsv(decodeUploadedCsvBytes(data));
+    if (rows.length > MAX_UPLOAD_ROWS) {
+      throw uploadError(
+        'Esse CSV tem linhas demais para enviar direto no jogo (limite de ' + MAX_UPLOAD_ROWS + ' linhas). Divida em arquivos menores.',
+        'UPLOAD_TOO_MANY_ROWS'
+      );
+    }
+    return { rows, kind: 'csv', sheetName: '', fileName: meta.fileName };
+  }
+  const parsed = await parseXlsxToRows(data, options || {});
+  return {
+    rows: parsed.rows,
+    kind: 'xlsx',
+    sheetName: parsed.sheetName,
+    sheetNames: parsed.sheetNames,
+    fileName: meta.fileName
+  };
+}
+
+function banksForUpload(banks, fileKey) {
+  return (Array.isArray(banks) ? banks : []).filter((bank) =>
+    bank && bank.origin === 'arquivo' && bank.fileKey === fileKey);
+}
+
+function replaceBanksFromUpload(existingBanks, newBanks, fileKey) {
+  const kept = (Array.isArray(existingBanks) ? existingBanks : []).filter((bank) =>
+    !(bank && bank.origin === 'arquivo' && bank.fileKey === fileKey));
+  return (Array.isArray(newBanks) ? newBanks : []).concat(kept);
+}
+
+function prepareUploadedImport(existingBanks, rows, meta) {
+  const info = meta || {};
+  const fileName = uploadDisplayName(info.fileName);
+  const fileKey = info.fileKey || uploadFileKey(fileName);
+  const nowIso = validIsoOrNull(info.nowIso) || new Date().toISOString();
+  const defaultBankName = cleanText(
+    info.defaultBankName ||
+      fileName.replace(/\.(xlsx|csv)$/i, '').replace(/[-_]+/g, ' '),
+    80
+  );
+  const result = rowsToBanks(rows, {
+    defaultBankName,
+    idPrefix: 'arquivo-' + hashString(fileKey),
+    origin: 'arquivo',
+    fileName,
+    fileKey,
+    contentHash: info.contentHash || '',
+    now: nowIso,
+    maxQuestionsPerBank: info.maxQuestionsPerBank || 200
+  });
+  if (result.fatal) {
+    throw uploadError(result.fatal, 'UPLOAD_INVALID_FORMAT');
+  }
+  if (!result.banks.length || result.imported === 0) {
+    throw uploadError(
+      'Não encontrei nenhuma pergunta válida nesse arquivo. Confira a aba Perguntas e as colunas do modelo formatado: Pergunta, Alternativas, Resposta correta e Explicação.',
+      'UPLOAD_NO_VALID_QUESTIONS'
+    );
+  }
+
+  const oldBanks = banksForUpload(existingBanks, fileKey);
+  const unchanged = oldBanks.length === result.banks.length &&
+    canonicalBanksSignature(oldBanks) === canonicalBanksSignature(result.banks);
+  const merged = unchanged
+    ? (Array.isArray(existingBanks) ? existingBanks : [])
+    : replaceBanksFromUpload(existingBanks, result.banks, fileKey);
+  const maxImported = info.maxImportedBanks || 40;
+  if (merged.length > maxImported) {
+    throw uploadError(
+      'Limite de ' + maxImported + ' bancos salvos atingido. Apague um banco antigo e tente enviar de novo.',
+      'BANKS_LIMIT'
+    );
+  }
+  return {
+    result,
+    banks: merged,
+    unchanged,
+    fileName,
+    fileKey,
+    contentHash: info.contentHash || ''
+  };
+}
+
+
 /* __PURE_END__ */
 
 /* ---------------- bancos salvos neste aparelho ---------------- */
@@ -1737,19 +1977,24 @@ function validateBank(raw) {
     .slice(0, MAX_QUESTIONS_PER_BANK);
   if (!questions.length) return null;
   const name = String(raw.name || raw.topic || 'Banco sem nome').trim().slice(0, 120) || 'Banco sem nome';
+  const origin = raw.origin === 'ia' ? 'ia' : (raw.origin === 'arquivo' ? 'arquivo' : 'sheets');
   return {
     id: String(raw.id || ('banco-' + hashString(name))),
     name,
     topic: String(raw.topic || name).trim().slice(0, 160),
     grade: String(raw.grade || '').trim().slice(0, 80),
     difficulty: normalizeDifficulty(raw.difficulty),
-    origin: raw.origin === 'ia' ? 'ia' : 'sheets',
+    origin,
     demo: false,
     questions,
     sources: Array.isArray(raw.sources) ? raw.sources : [],
-    source: normalizeSheetSource(raw.source),
-    connectionId: cleanText(raw.connectionId, 500) || null,
-    connectionOptOut: Boolean(raw.connectionOptOut),
+    source: origin === 'sheets' ? normalizeSheetSource(raw.source) : null,
+    connectionId: origin === 'sheets' ? (cleanText(raw.connectionId, 500) || null) : null,
+    connectionOptOut: origin === 'sheets' ? Boolean(raw.connectionOptOut) : false,
+    fileName: origin === 'arquivo' ? cleanText(raw.fileName, 180) : '',
+    fileKey: origin === 'arquivo' ? cleanText(raw.fileKey, 300) : '',
+    contentHash: origin === 'arquivo' ? cleanText(raw.contentHash, 120) : '',
+    uploadedAt: origin === 'arquivo' ? validIsoOrNull(raw.uploadedAt) : null,
     syncedAt: validIsoOrNull(raw.syncedAt) || validIsoOrNull(raw.createdAt),
     createdAt: validIsoOrNull(raw.createdAt)
   };
@@ -2108,6 +2353,7 @@ function renderConnections() {
 function originLabel(bank) {
   if (bank.demo) return 'Demonstração (pronto, sem IA)';
   if (bank.origin === 'sheets') return 'Google Sheets';
+  if (bank.origin === 'arquivo') return 'Arquivo enviado';
   if (bank.origin === 'ia') return 'Gerado com IA (salvo offline)';
   return 'Pronto no jogo';
 }
@@ -2173,7 +2419,7 @@ function deleteBank(bank) {
       setBankStatus('Não consegui apagar neste aparelho (armazenamento bloqueado).', 'error');
       return;
     }
-  } else if (bank.origin === 'sheets') {
+  } else if (bank.origin === 'sheets' || bank.origin === 'arquivo') {
     const result = saveImportedBanks(loadImportedBanks().filter((b) => b.id !== bank.id));
     if (!result.ok) { setBankStatus(result.error, 'error'); return; }
     if (bank.connectionId) {
@@ -2371,6 +2617,141 @@ async function handleSheetsImport(event) {
   }
 }
 
+function setUploadStatus(text, kind) {
+  if (!els.uploadStatus) return;
+  els.uploadStatus.textContent = text || '';
+  els.uploadStatus.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function uploadSummaryText(prepared, parsed) {
+  const result = prepared.result;
+  if (prepared.unchanged) {
+    return '“' + prepared.fileName + '” já estava atualizado neste aparelho: os bancos dele não mudaram. Já pode jogar offline pela lista de bancos.';
+  }
+  const bankNames = result.banks.map((b) => '“' + b.name + '” (' + b.questions.length + ')').join(', ');
+  let text = 'Pronto! “' + prepared.fileName + '” foi lido neste aparelho: ' +
+    result.imported + (result.imported === 1 ? ' pergunta importada' : ' perguntas importadas') +
+    ' em ' + result.banks.length + (result.banks.length === 1 ? ' banco' : ' bancos') + ': ' + bankNames + '.';
+  if (parsed && parsed.sheetName) text += ' Li a aba “' + parsed.sheetName + '”.';
+  if (result.ignored > 0) {
+    text += ' ' + result.ignored + (result.ignored === 1 ? ' linha foi ignorada' : ' linhas foram ignoradas') +
+      ' (inválida, duplicada ou acima do limite por banco).';
+  }
+  text += ' Já pode jogar offline pela lista de bancos. É uma cópia do momento do envio: ' +
+    'se editar o arquivo depois, envie de novo com o mesmo nome para atualizar os bancos dele.';
+  return text;
+}
+
+async function importUploadedFile(file) {
+  validateUploadedFileMeta(file && file.name, file && file.size);
+  if (!file || typeof file.arrayBuffer !== 'function') {
+    throw uploadError('Este navegador não conseguiu ler o arquivo selecionado. Tente um navegador mais atual ou envie a planilha como .csv.', 'UPLOAD_READ_UNSUPPORTED');
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const parsed = await parseUploadedSpreadsheetBytes(file.name, bytes);
+  const prepared = prepareUploadedImport(loadImportedBanks(), parsed.rows, {
+    fileName: parsed.fileName,
+    contentHash: hashBytes(bytes),
+    nowIso: new Date().toISOString(),
+    maxImportedBanks: MAX_IMPORTED_BANKS,
+    maxQuestionsPerBank: MAX_QUESTIONS_PER_BANK
+  });
+  if (!prepared.unchanged) {
+    const saved = saveImportedBanks(prepared.banks);
+    if (!saved.ok) {
+      const err = new Error(saved.error);
+      err.code = 'BANKS_STORAGE_ERROR';
+      throw err;
+    }
+  }
+  return { prepared, parsed };
+}
+
+let uploadInProgress = false;
+
+async function handleUploadedFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  if (uploadInProgress) {
+    setUploadStatus('Aguarde a leitura da planilha atual terminar e tente de novo.', 'error');
+    return;
+  }
+  if (sheetSync.anySyncing()) {
+    setUploadStatus('Aguarde a sincronização com o Google Sheets terminar e tente enviar o arquivo de novo.', 'error');
+    return;
+  }
+
+  uploadInProgress = true;
+  if (els.uploadDropZone) els.uploadDropZone.setAttribute('aria-disabled', 'true');
+  const messages = [];
+  const errors = [];
+  let importedAny = false;
+  try {
+    for (const file of files) {
+      setUploadStatus('Lendo “' + uploadDisplayName(file && file.name) + '” neste aparelho…', 'loading');
+      try {
+        const outcome = await importUploadedFile(file);
+        messages.push(uploadSummaryText(outcome.prepared, outcome.parsed));
+        importedAny = true;
+        renderBanks();
+      } catch (err) {
+        errors.push(err && err.message
+          ? err.message
+          : 'Não consegui ler “' + uploadDisplayName(file && file.name) + '”. Confira se é a planilha preenchida (.xlsx ou .csv) e tente de novo.');
+      }
+    }
+  } finally {
+    uploadInProgress = false;
+    if (els.uploadDropZone) els.uploadDropZone.removeAttribute('aria-disabled');
+    if (els.uploadFileInput) els.uploadFileInput.value = '';
+  }
+
+  const finalText = messages.concat(errors).join(' ');
+  setUploadStatus(finalText, errors.length && !messages.length ? 'error' : '');
+  renderBanks();
+  renderConnections();
+  if (importedAny && els.bankCard) {
+    els.bankCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function setupUploadDropZone() {
+  if (!els.uploadDropZone || !els.uploadFileInput) return;
+  const openPicker = () => {
+    if (!uploadInProgress) els.uploadFileInput.click();
+  };
+  els.uploadDropZone.addEventListener('click', openPicker);
+  els.uploadDropZone.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      openPicker();
+    }
+  });
+  els.uploadFileInput.addEventListener('change', () => {
+    handleUploadedFiles(els.uploadFileInput.files);
+  });
+
+  ['dragenter', 'dragover'].forEach((type) => {
+    els.uploadDropZone.addEventListener(type, (event) => {
+      event.preventDefault();
+      els.uploadDropZone.classList.add('drag-over');
+    });
+  });
+  ['dragleave', 'dragend'].forEach((type) => {
+    els.uploadDropZone.addEventListener(type, () => {
+      els.uploadDropZone.classList.remove('drag-over');
+    });
+  });
+  els.uploadDropZone.addEventListener('drop', (event) => {
+    event.preventDefault();
+    els.uploadDropZone.classList.remove('drag-over');
+    handleUploadedFiles(event.dataTransfer && event.dataTransfer.files);
+  });
+  // Evita o navegador sair do jogo se o arquivo cair fora da área.
+  window.addEventListener('dragover', (event) => event.preventDefault());
+  window.addEventListener('drop', (event) => event.preventDefault());
+}
+
 async function resyncBank(bank) {
   if (!navigator.onLine) {
     setBankStatus('Você está offline. A sincronização roda sozinha quando a internet voltar; os bancos já baixados continuam jogáveis.', 'error');
@@ -2415,7 +2796,12 @@ function renderBanks() {
       originLabel(bank)
     ];
     if (bank.grade) parts.push(bank.grade);
-    if (bank.origin === 'sheets' && bank.syncedAt) {
+    if (bank.origin === 'arquivo') {
+      if (bank.fileName) parts.push(bank.fileName);
+      if (bank.uploadedAt || bank.syncedAt) {
+        parts.push('enviado em ' + new Date(bank.uploadedAt || bank.syncedAt).toLocaleString('pt-BR'));
+      }
+    } else if (bank.origin === 'sheets' && bank.syncedAt) {
       parts.push('sincronizado em ' + new Date(bank.syncedAt).toLocaleString('pt-BR'));
     } else if (bank.origin === 'ia' && bank.syncedAt) {
       parts.push('gerado em ' + new Date(bank.syncedAt).toLocaleDateString('pt-BR'));
@@ -2444,7 +2830,7 @@ function renderBanks() {
       actions.appendChild(sync);
     }
 
-    if (bank.origin === 'sheets' || bank.origin === 'ia') {
+    if (bank.origin === 'sheets' || bank.origin === 'arquivo' || bank.origin === 'ia') {
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'ghost-btn danger';
@@ -3036,6 +3422,46 @@ if ('serviceWorker' in navigator &&
   });
 }
 
+/*
+ * "Criar uma planilha nova": abre o modelo hospedado em /api/modelo
+ * no visualizador do Google. Ao escolher "Abrir com Planilhas
+ * Google" lá, a cópia fica salva no Drive da conta logada, com nome
+ * padrão e estrutura pronta. Em localhost/file o Google não alcança
+ * o arquivo, então avisamos e oferecemos o download do modelo.
+ */
+function setupCreateSheetLink() {
+  if (!els.createSheetLink) return;
+  const viewerUrl = googleViewerTemplateUrl(window.location);
+  if (viewerUrl) {
+    els.createSheetLink.href = viewerUrl;
+    els.createSheetLink.addEventListener('click', () => {
+      if (els.createSheetStatus) {
+        els.createSheetStatus.textContent =
+          'Abrindo o modelo no visualizador do Google… Lá, clique em “Abrir com Planilhas Google” ' +
+          'para a cópia ficar salva no seu Drive. Depois compartilhe como “Qualquer pessoa com o link” ' +
+          '(Leitor) e cole o link aqui embaixo para conectar.';
+        els.createSheetStatus.className = 'status';
+      }
+    });
+    return;
+  }
+  els.createSheetLink.href = '#';
+  els.createSheetLink.setAttribute('aria-disabled', 'true');
+  els.createSheetLink.title =
+    'Neste endereço (local) o Google não alcança o modelo hospedado. Use “Baixar modelo de planilha”.';
+  els.createSheetLink.addEventListener('click', (event) => {
+    event.preventDefault();
+    if (els.createSheetStatus) {
+      els.createSheetStatus.textContent =
+        'Aqui (endereço local) o Google não consegue buscar o modelo hospedado no site. ' +
+        'Use o botão “Baixar modelo de planilha” ao lado e envie o arquivo ao Google Drive — ' +
+        'ou abra o jogo pelo link público da Vercel para criar a planilha direto no seu Drive.';
+      els.createSheetStatus.className = 'status error';
+    }
+    if (els.downloadTemplateBtn) els.downloadTemplateBtn.focus();
+  });
+}
+
 /* Baixa o modelo formatado (.xlsx gerado aqui mesmo, sem internet). */
 function downloadTemplateWorkbook() {
   try {
@@ -3084,6 +3510,8 @@ els.muteBtn.addEventListener('click', () => {
 
 renderIdeas();
 updateMuteBtn();
+setupCreateSheetLink();
+setupUploadDropZone();
 loadConnections();
 updateConnection();
 setTimeout(() => {
