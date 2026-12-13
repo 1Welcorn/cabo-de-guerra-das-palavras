@@ -1265,7 +1265,7 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
   /* marcador lido pela autocorreção do index.html: precisa ser
      igual à versão (?v=) dos assets e ao CACHE_VERSION do sw.js */
-  --cabo-asset-version: v21-diagnostico-ia-1;
+  --cabo-asset-version: v22-modelo-gemini-1;
 }
 
 body {

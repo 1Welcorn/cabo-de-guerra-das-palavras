@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v21-diagnostico-ia-1';
+const CABO_ASSET_VERSION = 'v22-modelo-gemini-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -503,13 +503,15 @@ function aiDiagnosticLine(code, details) {
   const attempts = details && Array.isArray(details.attempts) && details.attempts.length
     ? details.attempts
     : (details && details.provider
-      ? [{ provider: details.provider, code, providerStatus: details.providerStatus }]
+      ? [{ provider: details.provider, code, providerStatus: details.providerStatus, model: details.model }]
       : []);
   if (!attempts.length) return '';
   const parts = attempts.map((a) => {
     const info = AI_PROVIDER_INFO[a.provider];
     const name = info ? info.label : (a.provider || 'provedor');
-    return name + ' · ' + (a.code || code) +
+    return name +
+      (a.model ? ' · modelo ' + a.model : '') +
+      ' · ' + (a.code || code) +
       (a.providerStatus ? ' · HTTP ' + a.providerStatus : '');
   });
   return ' Diagnóstico (para mandar captura a quem cuida do site): ' + parts.join('  |  ') + '.';
@@ -586,7 +588,10 @@ function aiErrorInfo(code, serverMessage, details) {
         body: 'O provedor ' + providerName + ' não reconhece o modelo pedido para esta chave — nome de modelo errado ou modelo indisponível na conta. ' +
           kept + diagnostic,
         steps: providerInfo ? [
-          'Na Vercel, confira a variável ' + providerInfo.modelVar + ' em Settings → Environment Variables; se ela não existir, o jogo usa o modelo padrão do provedor.',
+          'Na Vercel, confira a variável ' + providerInfo.modelVar + ' em Settings → Environment Variables; se ela não existir, o jogo usa o modelo padrão do provedor' +
+            (details && details.provider === 'gemini'
+              ? ' e já tentou automaticamente os outros modelos estáveis do Gemini — nenhum estava disponível para esta chave.'
+              : '.'),
           'Corrija o nome do modelo (ou apague a variável para voltar ao padrão) e faça redeploy.'
         ] : []
       };
@@ -3536,8 +3541,10 @@ async function generateGame(event) {
     // Fallback não mascara configuração quebrada: se outro provedor
     // salvou a geração, a partida avisa qual recusou e por quê.
     const fallbackFrom = Array.isArray(data.fallbackFrom) ? data.fallbackFrom : [];
+    const modelFallbackFrom = Array.isArray(data.modelFallbackFrom)
+      ? data.modelFallbackFrom : [];
     const usedInfo = AI_PROVIDER_INFO[data.provider];
-    const fallbackNotice = fallbackFrom.length
+    const providerNotice = fallbackFrom.length
       ? 'Gerado com ' + (usedInfo ? usedInfo.label : 'outro provedor') + ' porque ' +
         fallbackFrom.map((a) => {
           const info = AI_PROVIDER_INFO[a.provider];
@@ -3545,6 +3552,14 @@ async function generateGame(event) {
             (a.providerStatus ? ', HTTP ' + a.providerStatus : '') + ')';
         }).join('; ') + ' — vale conferir essa chave/cota na Vercel.'
       : '';
+    const modelNotice = modelFallbackFrom.length
+      ? 'Gerado com o modelo ' + (data.model || 'alternativo') + ' porque ' +
+        modelFallbackFrom.map((a) =>
+          'o modelo ' + (a.model || 'padrão') + ' não foi encontrado para esta chave (' +
+          a.code + (a.providerStatus ? ', HTTP ' + a.providerStatus : '') + ')'
+        ).join('; ') + '.'
+      : '';
+    const fallbackNotice = [providerNotice, modelNotice].filter(Boolean).join(' ');
     startGame({
       ...game,
       demo: false,

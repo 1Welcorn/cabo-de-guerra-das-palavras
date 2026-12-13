@@ -205,7 +205,9 @@ git push -u origin main
 
    Com mais de uma chave cadastrada, a ordem padrão é **OpenAI → Gemini → Meta** (para não mudar o comportamento de quem já tinha chave antiga). Se o primeiro provedor recusar por chave inválida, cota, modelo inexistente ou instabilidade, o jogo tenta os próximos configurados automaticamente — e avisa na partida qual recusou, para você corrigir a chave/cota. Para escolher explicitamente um único provedor (sem essa troca automática), cadastre também `AI_PROVIDER` com `meta`, `openai` ou `gemini`.
 
-   **Se a geração falhar**, o aviso diz a causa classificada — chave recusada, cota/faturamento, limite temporário, modelo não encontrado, instabilidade ou demora — com o próximo passo concreto e uma linha de diagnóstico (provedor, código e status HTTP) para mandar captura a quem cuida do site. A chave e o corpo bruto do erro do provedor nunca são mostrados.
+   **Se a geração falhar**, o aviso diz a causa classificada — chave recusada, cota/faturamento, limite temporário, modelo não encontrado, instabilidade ou demora — com o próximo passo concreto e uma linha de diagnóstico (provedor, modelo tentado, código e status HTTP) para mandar captura a quem cuida do site. A chave e o corpo bruto do erro do provedor nunca são mostrados.
+
+   **Modelo do Gemini:** o padrão é `gemini-3.5-flash-lite`. Modelos antigos podem sair do ar ou ficar sem acesso para chaves novas (aconteceu com o `gemini-2.5-flash`: erro 404 mesmo com chave válida). Por isso, sem `GEMINI_MODEL` cadastrado, se o modelo padrão não for encontrado para a sua chave, o jogo tenta automaticamente os próximos modelos estáveis — `gemini-3.8-flash`, `gemini-3.6-flash` e `gemini-3.1-flash-lite` — e avisa na partida qual modelo gerou. Se você cadastrar `GEMINI_MODEL`, só aquele modelo é tentado, sem troca automática.
 3. Opcional: cadastre também uma chave de busca (`TAVILY_API_KEY` ou `BRAVE_SEARCH_API_KEY`) para a IA consultar fontes reais sobre o tema e o conteúdo principal antes de gerar — as fontes aparecem na revisão final da partida.
 4. **Faça redeploy** para as variáveis valerem: aba **Deployments → ⋯ no último deploy → Redeploy** (ou faça um novo commit no GitHub). Variável cadastrada depois do deploy **não** entra sozinha no site já publicado.
 5. Abra a URL pública, gere uma partida com um tema qualquer e confirme que as perguntas vêm da IA.
@@ -225,7 +227,7 @@ A partir daí, cada `git push` (ou commit pelo site) gera um novo deploy automat
 | `OPENAI_API_KEY` | Uma das chaves de IA | Gerar as perguntas com a OpenAI. Na ordem padrão, tem preferência sobre Gemini e Meta. |
 | `OPENAI_MODEL` | Não | Modelo da OpenAI. Padrão: `gpt-4o-mini` (rápido e barato). Troque se quiser outro modelo da sua conta. |
 | `GEMINI_API_KEY` | Uma das chaves de IA | Gerar as perguntas com o Gemini. |
-| `GEMINI_MODEL` | Não | Modelo do Gemini. Padrão: `gemini-2.5-flash`. |
+| `GEMINI_MODEL` | Não | Modelo do Gemini. Padrão: `gemini-3.5-flash-lite`, com troca automática para `gemini-3.8-flash`, `gemini-3.6-flash` e `gemini-3.1-flash-lite` se o padrão não existir para a chave. Se você cadastrar esta variável, só o modelo dela é tentado. |
 | `AI_PROVIDER` | Não | Força o provedor entre as chaves cadastradas: `meta`, `openai` ou `gemini`. Sem ele, a ordem é OpenAI → Gemini → Meta, com troca automática para o próximo configurado se o primeiro recusar por chave/cota/modelo/instabilidade; valor inválido ou provedor sem chave cai nessa ordem. Com ele válido, só aquele provedor é tentado. |
 | `TAVILY_API_KEY` | Não | Busca fontes sobre o tema e o conteúdo principal antes de gerar e mostra as fontes na revisão. |
 | `BRAVE_SEARCH_API_KEY` | Não | Alternativa à Tavily para a busca de fontes (use no máximo uma das duas). |
@@ -288,4 +290,4 @@ Não há etapa de build nem dependências para instalar: a Vercel publica os arq
 - **Cores e tamanhos:** as cores principais estão nas variáveis `--blue` e `--red` no topo de `styles.css`. Para lousas muito grandes, aumente os `clamp(...)` de `.panel-question` e `.option-btn`.
 - **Regras:** em `app.js`, `LOCK_MS` é o tempo de trava de quem erra, `ROPE_LIMIT` é quantas puxadas levam à meta e a pergunta dourada cai a cada 5 rodadas (`isGoldenRound`). A pontuação fica na função `answer`.
 - **Prompt da IA:** o texto que pede as perguntas ao modelo está em `buildPrompt`, em `api/generate.js` — dá para ajustar tom, formato das explicações e mistura de tipos de pergunta.
-- **Modelo mais forte/barato:** troque `OPENAI_MODEL` ou `GEMINI_MODEL` nas variáveis da Vercel, sem mexer no código (e faça redeploy).
+- **Modelo mais forte/barato:** troque `OPENAI_MODEL` ou `GEMINI_MODEL` nas variáveis da Vercel, sem mexer no código (e faça redeploy). Atenção: com `GEMINI_MODEL` cadastrado, o jogo usa só aquele modelo e não faz a troca automática entre modelos estáveis do Gemini.

@@ -19,8 +19,10 @@
 //    força a escolha entre as chaves cadastradas. Sem provedor forçado,
 //    se o primeiro recusar por chave/cota/modelo/instabilidade, tenta
 //    os próximos configurados dentro do orçamento de tempo; o erro
-//    final volta classificado (código + provedor + status HTTP), sem
-//    chave nem corpo bruto do provedor.
+//    final volta classificado (código + provedor + modelo + status
+//    HTTP), sem chave nem corpo bruto do provedor. No Gemini, sem
+//    GEMINI_MODEL forçado, um modelo não encontrado (404) tenta os
+//    próximos modelos estáveis da lista GEMINI_MODELS abaixo.
 // 3. Valida e normaliza o JSON do modelo, confere a qualidade
 //    pedagógica estrutural (diversidade de categorias, repetições,
 //    explicações) e, só se houver problema objetivo importante,
@@ -472,7 +474,7 @@ const FALLBACK_CODES = new Set([
   'AI_MODEL_NOT_FOUND', 'AI_PROVIDER_UNAVAILABLE', 'AI_TIMEOUT'
 ]);
 
-async function providerErrorFromResponse(provider, response) {
+async function providerErrorFromResponse(provider, response, model) {
   let detail = '';
   try {
     const raw = await response.text();
@@ -486,7 +488,7 @@ async function providerErrorFromResponse(provider, response) {
       detail = String(raw || '').slice(0, 500);
     }
   } catch (e) { /* corpo ilegível: classifica só pelo status */ }
-  return providerError(provider, response.status, detail);
+  return providerError(provider, response.status, detail, model);
 }
 
 /* Chamada estilo OpenAI (chat/completions), usada por OpenAI e Meta. */
@@ -508,7 +510,7 @@ async function callChatCompletions({ provider, url, apiKey, model, prompt, jsonM
     },
     body: JSON.stringify(body)
   }, timeoutMs || MODEL_TIMEOUT_MS);
-  if (!response.ok) throw await providerErrorFromResponse(provider, response);
+  if (!response.ok) throw await providerErrorFromResponse(provider, response, model);
   const data = await response.json();
   const text = data && data.choices && data.choices[0] && data.choices[0].message
     ? data.choices[0].message.content
@@ -549,8 +551,26 @@ async function callMeta(prompt, apiKey, timeoutMs) {
   });
 }
 
-async function callGemini(prompt, apiKey, timeoutMs) {
-  const model = cleanText(process.env.GEMINI_MODEL, 80) || 'gemini-2.5-flash';
+/*
+ * Modelos estáveis do Gemini, em ordem de preferência. O padrão é o
+ * gemini-3.5-flash-lite (estável, barato e com faixa gratuita provável
+ * para chaves novas). Modelos antigos podem sair do ar ou ficar sem
+ * acesso para chaves novas (foi o que aconteceu com o gemini-2.5-flash
+ * em dez/2026: HTTP 404 mesmo com chave válida), então, sem
+ * GEMINI_MODEL forçado, um "modelo não encontrado" tenta os próximos
+ * da lista dentro do mesmo orçamento de tempo — o 404 volta rápido,
+ * então cada tentativa pode usar o tempo restante inteiro. Se
+ * GEMINI_MODEL estiver definido, só ele é tentado: quem forçou um
+ * modelo quer exatamente aquele, sem troca silenciosa.
+ */
+const GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.1-flash-lite'
+];
+
+async function callGeminiModel(prompt, apiKey, model, timeoutMs) {
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':generateContent';
   const response = await fetchWithTimeout(url, {
@@ -567,40 +587,81 @@ async function callGemini(prompt, apiKey, timeoutMs) {
       }
     })
   }, timeoutMs || MODEL_TIMEOUT_MS);
-  if (!response.ok) throw await providerErrorFromResponse('gemini', response);
+  if (!response.ok) throw await providerErrorFromResponse('gemini', response, model);
   const data = await response.json();
   const parts = data && data.candidates && data.candidates[0] &&
     data.candidates[0].content && Array.isArray(data.candidates[0].content.parts)
     ? data.candidates[0].content.parts
     : [];
-  const text = parts.map((p) => (typeof p.text === 'string' ? p.text : '')).join('');
+  const text = parts.map((part) => (typeof part.text === 'string' ? part.text : '')).join('');
   return { provider: 'gemini', model, text };
 }
 
-function providerError(provider, status, detailText) {
+async function callGemini(prompt, apiKey, timeoutMs, preferredModel) {
+  const forcedModel = cleanText(process.env.GEMINI_MODEL, 80);
+  // preferredModel (reparo de qualidade) reutiliza o modelo que já
+  // gerou a primeira versão, sem repetir a lista de fallback.
+  const models = forcedModel
+    ? [forcedModel]
+    : (preferredModel ? [preferredModel] : GEMINI_MODELS);
+  const budgetMs = timeoutMs || MODEL_TIMEOUT_MS;
+  const deadline = Date.now() + budgetMs;
+  const modelAttempts = [];
+  let lastError = null;
+  for (const model of models) {
+    const remaining = deadline - Date.now();
+    if (modelAttempts.length && remaining < 1000) break;
+    try {
+      const result = await callGeminiModel(
+        prompt, apiKey, model, Math.max(1000, remaining)
+      );
+      // Não mascara a troca: quem chamou sabe qual modelo gerou e
+      // quais foram recusados antes dele.
+      result.modelFallbackFrom = modelAttempts;
+      return result;
+    } catch (err) {
+      lastError = err;
+      const diagnosis = diagnoseProviderFailure('gemini', err);
+      modelAttempts.push(diagnosis);
+      // Só "modelo não encontrado" tenta o próximo modelo; chave,
+      // cota, limite e instabilidade não se resolvem trocando o nome.
+      if (diagnosis.code !== 'AI_MODEL_NOT_FOUND') break;
+    }
+  }
+  if (lastError) {
+    lastError.modelAttempts = modelAttempts;
+    throw lastError;
+  }
+  throw providerError('gemini', 404, 'model not found', models[0]);
+}
+
+function providerError(provider, status, detailText, model) {
   const err = new Error('provider error');
   err.provider = provider;
   err.providerStatus = status;
   err.code = classifyProviderError(status, detailText);
+  if (model) err.model = cleanText(model, 80);
   return err;
 }
 
 /* Normaliza qualquer falha de chamada (HTTP, timeout, rede) num
    diagnóstico seguro: código, provedor e status — sem segredo. */
 function diagnoseProviderFailure(provider, err) {
+  const model = err && err.model ? cleanText(err.model, 80) : '';
+  const withModel = (diagnosis) => (model ? { ...diagnosis, model } : diagnosis);
   if (err && err.code && PROVIDER_ERROR_MESSAGE[err.code]) {
-    return { provider, code: err.code, providerStatus: err.providerStatus || null };
+    return withModel({ provider, code: err.code, providerStatus: err.providerStatus || null });
   }
   if (err && err.name === 'AbortError') {
-    return { provider, code: 'AI_TIMEOUT', providerStatus: null };
+    return withModel({ provider, code: 'AI_TIMEOUT', providerStatus: null });
   }
-  return { provider, code: 'AI_PROVIDER_UNAVAILABLE', providerStatus: null };
+  return withModel({ provider, code: 'AI_PROVIDER_UNAVAILABLE', providerStatus: null });
 }
 
-function callProvider(provider, prompt, keys, timeoutMs) {
+function callProvider(provider, prompt, keys, timeoutMs, preferredModel) {
   if (provider === 'meta') return callMeta(prompt, keys.meta, timeoutMs);
   if (provider === 'openai') return callOpenAI(prompt, keys.openai, timeoutMs);
-  return callGemini(prompt, keys.gemini, timeoutMs);
+  return callGemini(prompt, keys.gemini, timeoutMs, preferredModel);
 }
 
 /* ---------------- validação/normalização ---------------- */
@@ -961,7 +1022,13 @@ export default async function handler(req, res) {
       break;
     } catch (err) {
       const diagnosis = diagnoseProviderFailure(candidate, err);
-      attempts.push(diagnosis);
+      // Gemini sem modelo forçado pode ter tentado vários modelos:
+      // cada tentativa entra no diagnóstico, com o nome do modelo.
+      if (err && Array.isArray(err.modelAttempts) && err.modelAttempts.length) {
+        attempts.push(...err.modelAttempts);
+      } else {
+        attempts.push(diagnosis);
+      }
       const canFallback = FALLBACK_CODES.has(diagnosis.code) &&
         i < providers.length - 1 && remainingMs() >= MIN_REPAIR_TIME_MS;
       if (!canFallback) break;
@@ -978,6 +1045,7 @@ export default async function handler(req, res) {
       {
         provider: first.provider,
         providerStatus: first.providerStatus,
+        model: first.model || null,
         attempts
       }
     );
@@ -1002,7 +1070,8 @@ export default async function handler(req, res) {
         provider,
         buildRepairPrompt(input, questions, assessment),
         keys,
-        Math.max(5000, Math.min(MODEL_TIMEOUT_MS, remainingMs()))
+        Math.max(5000, Math.min(MODEL_TIMEOUT_MS, remainingMs())),
+        result.model
       );
       const repairedQuestions = normalizeQuestions(
         parseModelJson(repairResult.text), input.count
@@ -1039,9 +1108,14 @@ export default async function handler(req, res) {
     grade: input.grade,
     difficulty: input.difficulty,
     provider: result.provider,
+    model: result.model || null,
     // Se o primeiro provedor recusou e outro gerou, diz quais foram —
     // o dono precisa saber que há uma chave/cota para corrigir.
     fallbackFrom: attempts,
+    // Idem para modelo do Gemini: se o padrão não existia para a
+    // chave e outro modelo gerou, a partida avisa qual foi usado.
+    modelFallbackFrom: Array.isArray(result.modelFallbackFrom)
+      ? result.modelFallbackFrom : [],
     searched: sources.length > 0,
     // Metadados para o professor/sistema (não aparecem ao estudante
     // durante a partida): se houve reparo e como ficou a diversidade.
