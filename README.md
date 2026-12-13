@@ -281,7 +281,7 @@ Não há etapa de build nem dependências para instalar: a Vercel publica os arq
 
 - **Temas rápidos:** edite a lista `IDEAS` no início de `app.js`.
 - **Bancos prontos offline:** edite `BUILTIN_BANKS` (e `DEMO_QUESTIONS`) em `app.js`, mantendo o formato `{ question, type, options, correctIndex, explanation }`. Para os seus próprios bancos, prefira enviar a planilha direto no app ou usar o Google Sheets — não precisa mexer no código.
-- **Atualizar o app nos aparelhos:** ao mudar arquivos do jogo, incremente `CACHE_VERSION` no topo de `sw.js` para os aparelhos baixarem a versão nova na próxima vez que tiverem internet.
+- **Atualizar o app nos aparelhos:** ao mudar arquivos do jogo, incremente `CACHE_VERSION` no topo de `sw.js` **e** a versão `?v=...` dos assets no `index.html` (e o `--cabo-asset-version` no `styles.css`/`app.js`), sempre juntas e com o mesmo valor, para HTML, CSS e JS nunca se misturarem entre versões nos aparelhos.
 - **Cores e tamanhos:** as cores principais estão nas variáveis `--blue` e `--red` no topo de `styles.css`. Para lousas muito grandes, aumente os `clamp(...)` de `.panel-question` e `.option-btn`.
 - **Regras:** em `app.js`, `LOCK_MS` é o tempo de trava de quem erra, `ROPE_LIMIT` é quantas puxadas levam à meta e a pergunta dourada cai a cada 5 rodadas (`isGoldenRound`). A pontuação fica na função `answer`.
 - **Prompt da IA:** o texto que pede as perguntas ao modelo está em `buildPrompt`, em `api/generate.js` — dá para ajustar tom, formato das explicações e mistura de tipos de pergunta.

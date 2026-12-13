@@ -6,10 +6,35 @@
   <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e o conteúdo principal e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
   <meta name="theme-color" content="#101c42">
   <title>Cabo de Guerra das Palavras</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="manifest.webmanifest?v=v18-visual-original-2">
+  <link rel="icon" href="icon.svg?v=v18-visual-original-2" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg?v=v18-visual-original-2">
+  <link rel="stylesheet" href="styles.css?v=v18-visual-original-2">
+  <script>
+    /* Autocorreção de mistura de versões: se um service worker antigo
+       entregar CSS de outra versão para este HTML (fundo claro com
+       arena nova), limpa os caches uma única vez e recarrega. Só
+       online, para nunca destruir o app shell offline. */
+    (function () {
+      var expected = 'v18-visual-original-2';
+      try {
+        var loaded = getComputedStyle(document.documentElement)
+          .getPropertyValue('--cabo-asset-version').trim();
+        if (loaded === expected || !navigator.onLine || !('caches' in window)) return;
+        if (sessionStorage.getItem('caboAssetHeal') === expected) return;
+        sessionStorage.setItem('caboAssetHeal', expected);
+        var clearCaches = caches.keys().then(function (keys) {
+          return Promise.all(keys.map(function (key) { return caches.delete(key); }));
+        }).catch(function () {});
+        var unregister = ('serviceWorker' in navigator)
+          ? navigator.serviceWorker.getRegistrations().then(function (regs) {
+              return Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+            }).catch(function () {})
+          : Promise.resolve();
+        Promise.all([clearCaches, unregister]).then(function () { location.reload(); });
+      } catch (e) { /* sem autocorreção, o jogo segue como estiver */ }
+    })();
+  </script>
 </head>
 <body data-screen="setup">
   <!-- personagem do cabo de guerra (SVG próprio, reutilizado na arena
@@ -381,7 +406,7 @@
 
       <div class="scorebar">
         <div class="score score-blue">
-          <span id="blueScoreName" class="score-name">Time Azul</span>
+          <span id="blueScoreName" class="score-name">Time Azul</span><span class="side-tag side-tag-blue">lado azul</span>
           <span id="blueScore" class="score-value">0</span>
           <span id="blueStreak" class="streak" aria-label="Sequência de acertos do time azul"></span>
         </div>
@@ -392,7 +417,7 @@
           <span id="timerLabel" class="timer-label">30s</span>
         </div>
         <div class="score score-red">
-          <span id="redScoreName" class="score-name">Time Vermelho</span>
+          <span id="redScoreName" class="score-name">Time Vermelho</span><span class="side-tag side-tag-red">lado vermelho</span>
           <span id="redScore" class="score-value">0</span>
           <span id="redStreak" class="streak" aria-label="Sequência de acertos do time vermelho"></span>
         </div>
@@ -421,7 +446,7 @@
           <line x1="50" y1="58" x2="50" y2="100" stroke="#ffffff" stroke-width="0.7" stroke-dasharray="4 3.4" opacity="0.9"/>
         </svg>
         <div id="rope" class="rope">
-          <svg class="rope-scene" viewBox="0 0 760 112" preserveAspectRatio="xMidYMid meet" focusable="false">
+          <svg class="rope-scene" viewBox="-8 -6 776 124" preserveAspectRatio="xMidYMid meet" focusable="false">
             <line x1="70" y1="56" x2="690" y2="56" stroke="#c79a5b" stroke-width="8" stroke-linecap="round"/>
             <line x1="70" y1="56" x2="690" y2="56" stroke="#9c6f33" stroke-width="8" stroke-linecap="round" stroke-dasharray="13 11"/>
             <g class="tug-team tug-team-blue rope-team-blue">
@@ -446,7 +471,7 @@
 
       <div class="panels">
         <article id="bluePanel" class="panel panel-blue" aria-labelledby="bluePanelName">
-          <h3 id="bluePanelName" class="panel-name">Time Azul</h3>
+          <h3 class="panel-name"><span id="bluePanelName">Time Azul</span><span class="side-tag side-tag-blue">lado azul</span></h3>
           <p class="panel-question" data-question></p>
           <div class="options" data-options></div>
           <div class="lock-overlay" data-lock hidden>
@@ -457,7 +482,7 @@
         </article>
 
         <article id="redPanel" class="panel panel-red" aria-labelledby="redPanelName">
-          <h3 id="redPanelName" class="panel-name">Time Vermelho</h3>
+          <h3 class="panel-name"><span id="redPanelName">Time Vermelho</span><span class="side-tag side-tag-red">lado vermelho</span></h3>
           <p class="panel-question" data-question></p>
           <div class="options" data-options></div>
           <div class="lock-overlay" data-lock hidden>
@@ -527,7 +552,7 @@
 
   <div id="confetti" class="confetti" aria-hidden="true"></div>
 
-  <script src="modelo-planilha.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="modelo-planilha.js?v=v18-visual-original-2" defer></script>
+  <script src="app.js?v=v18-visual-original-2" defer></script>
 </body>
 </html>

@@ -1263,6 +1263,9 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   --ok-soft: #d9f7e8;
   --bad: #ff8a80;
   --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
+  /* marcador lido pela autocorreção do index.html: precisa ser
+     igual à versão (?v=) dos assets e ao CACHE_VERSION do sw.js */
+  --cabo-asset-version: v18-visual-original-2;
 }
 
 body {
@@ -1568,4 +1571,70 @@ footer { color: var(--muted); }
   .hero-scene .tug-team-blue,
   .hero-scene .tug-team-red { animation: none; }
   .rope-team-blue, .rope-team-red { transition: none; }
+}
+
+/* =====================================================================
+   Correção do visual híbrido (v18): arena da partida com personagens
+   inteiros sobre o gramado, metas legíveis e etiqueta de lado.
+   ===================================================================== */
+#gameScreen .arena {
+  height: clamp(88px, 13.5vh, 126px);
+}
+.arena-scene { z-index: 0; }
+#gameScreen .rope {
+  z-index: 1;
+  width: min(94%, 1080px);
+  height: 100%;
+  top: 0;
+  transform: translate(-50%, 0);
+  /* o deslocamento horizontal continua vindo do app.js (updateRope);
+     sem translateY aqui para a cena ocupar a faixa inteira */
+}
+.rope-scene { overflow: visible; }
+#gameScreen .arena-limit {
+  z-index: 2;
+  bottom: 8px;
+  font-weight: 900;
+  background: rgba(6, 12, 36, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  padding: 3px 12px;
+}
+#gameScreen .arena-limit-left { color: #bcd6ff; }
+#gameScreen .arena-limit-right { color: #ffc4c0; }
+
+/* etiqueta "lado azul/vermelho": a cor é do lado; o nome é do time
+   (na revanche os times trocam de lado, a cor fica) */
+.side-tag {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffffff;
+  background: rgba(6, 12, 36, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  white-space: nowrap;
+}
+#gameScreen .score-red .side-tag { order: -1; margin-left: 0; margin-right: 10px; }
+#gameScreen .panel-name .side-tag { font-size: 0.68rem; }
+
+@media (max-width: 720px) and (orientation: portrait) {
+  #gameScreen .arena { height: 60px; }
+  #gameScreen .rope { width: 98%; }
+  #gameScreen .arena-limit { bottom: 4px; padding: 1px 8px; }
+  .side-tag { display: none; }
+  #gameScreen .panel-name .side-tag { display: inline-block; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #gameScreen .arena { height: 48px; }
+  #gameScreen.has-explanation .arena { height: 38px; }
+  #gameScreen .arena-limit { bottom: 3px; padding: 0 8px; }
+  .side-tag { display: none; }
+}
+@media (max-height: 820px) and (min-width: 721px) {
+  #gameScreen .arena { height: clamp(64px, 10.5vh, 84px); }
 }

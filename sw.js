@@ -3,28 +3,34 @@
 /*
  * Service worker do Cabo de Guerra das Palavras.
  *
- * Para publicar uma atualização do app, incremente CACHE_VERSION.
- * Estratégia:
- * - instalação: precache do app shell (HTML, CSS, JS — incluindo
- *   modelo-planilha.js, a fonte única do modelo .xlsx formatado —,
- *   manifesto, ícone e modelo CSV alternativo);
- * - navegação: network-first, com fallback para o index em cache (abre offline);
- * - arquivos do próprio site: cache-first com atualização em segundo plano
- *   (stale-while-revalidate);
+ * Para publicar uma atualização do app, incremente CACHE_VERSION E a
+ * versão (?v=...) dos assets no index.html, sempre juntas: HTML, CSS
+ * e JS precisam ser da mesma versão. Misturar HTML novo com CSS/JS
+ * antigos já produziu um visual híbrido (fundo claro com arena nova).
+ *
+ * Estratégia (anti-mistura):
+ * - instalação: precache do app shell com URLs versionadas;
+ * - navegação: network-first, fallback para o index em cache (offline);
+ * - arquivos do próprio site (CSS/JS/ícone/manifesto/CSV):
+ *   network-first — online, sempre a versão que o servidor entrega
+ *   junto com o HTML; offline, fallback para o cache com match EXATO
+ *   da URL (sem ignoreSearch: CSS de outra versão nunca é servido
+ *   para um HTML novo);
+ * - ativação: apaga todos os caches de versões anteriores;
  * - NUNCA cacheia /api/* (generate, modelo) nem respostas de outros domínios
  *   (Google Sheets). O banco baixado da planilha é salvo explicitamente
  *   pelo app em localStorage, não aqui.
  */
-const CACHE_VERSION = 'v17-visual-original-1';
+const CACHE_VERSION = 'v18-visual-original-2';
 const CACHE_NAME = 'cabo-de-guerra-' + CACHE_VERSION;
 const APP_SHELL = [
   './',
   'index.html',
-  'styles.css',
-  'app.js',
-  'modelo-planilha.js',
-  'manifest.webmanifest',
-  'icon.svg',
+  'styles.css?v=' + CACHE_VERSION,
+  'app.js?v=' + CACHE_VERSION,
+  'modelo-planilha.js?v=' + CACHE_VERSION,
+  'manifest.webmanifest?v=' + CACHE_VERSION,
+  'icon.svg?v=' + CACHE_VERSION,
   'modelo-banco-perguntas.csv'
 ];
 
@@ -67,24 +73,28 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('index.html', { ignoreSearch: true })
-          .then((cached) => cached || caches.match('./', { ignoreSearch: true })))
+        .catch(() => caches.match('index.html')
+          .then((cached) => cached || caches.match('./')))
     );
     return;
   }
 
+  // Network-first com fallback exato: online nunca serve asset de
+  // versão antiga; offline serve só a URL idêntica à pedida (a
+  // versionada que o HTML em cache referencia e que foi precacheada).
   event.respondWith(
-    caches.match(request, { ignoreSearch: true }).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
+    fetch(request)
+      .then((response) => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
           return response;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+        }
+        return caches.match(request).then((cached) => cached || response);
+      })
+      .catch(() => caches.match(request).then((cached) => {
+        if (cached) return cached;
+        throw new Error('offline e sem cache para ' + url.pathname);
+      }))
   );
 });

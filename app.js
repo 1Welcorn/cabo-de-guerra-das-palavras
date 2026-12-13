@@ -8,6 +8,31 @@
 const buildTemplateWorkbookBytesLocal =
   globalThis.CaboTemplateModel.buildTemplateWorkbookBytes;
 
+/* Versão dos assets: precisa ser igual ao ?v= do index.html, ao
+   --cabo-asset-version do styles.css e ao CACHE_VERSION do sw.js.
+   Se o CSS carregado for de outra versão (mistura de cache antigo),
+   limpa os caches uma única vez e recarrega — só online, para
+   nunca destruir o app shell offline. */
+const CABO_ASSET_VERSION = 'v18-visual-original-2';
+(function healAssetMismatch() {
+  try {
+    const loaded = getComputedStyle(document.documentElement)
+      .getPropertyValue('--cabo-asset-version').trim();
+    if (loaded === CABO_ASSET_VERSION || !navigator.onLine || !('caches' in window)) return;
+    if (sessionStorage.getItem('caboAssetHeal') === CABO_ASSET_VERSION) return;
+    sessionStorage.setItem('caboAssetHeal', CABO_ASSET_VERSION);
+    const clearCaches = caches.keys()
+      .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+      .catch(() => {});
+    const unregister = ('serviceWorker' in navigator)
+      ? navigator.serviceWorker.getRegistrations()
+          .then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
+          .catch(() => {})
+      : Promise.resolve();
+    Promise.all([clearCaches, unregister]).then(() => location.reload());
+  } catch (e) { /* sem autocorreção, o jogo segue como estiver */ }
+})();
+
 /* ============================================================
    Cabo de Guerra das Palavras — frontend (sem dependências)
    - Online: o professor informa o tema e a função /api/generate
@@ -3292,6 +3317,18 @@ function isGoldenRound() {
   return (state.index + 1) % 5 === 0;
 }
 
+
+/* Com os nomes padrão, a cor é do lado: o painel azul é sempre
+   "Time Azul" (idem vermelho), mesmo depois da revanche — trocar
+   "Time Vermelho" para o painel azul só confunde. Nomes
+   personalizados trocam de lado normalmente, e a etiqueta
+   "lado azul/vermelho" deixa claro onde cada time está. */
+function isDefaultTeamPair(blueName, redName) {
+  const norm = (name) => String(name || '').trim().toLowerCase();
+  const pair = [norm(blueName), norm(redName)].sort();
+  return pair[0] === 'time azul' && pair[1] === 'time vermelho';
+}
+
 function startGame(game) {
   const cfg = readSetup();
   state.topic = game.topic || '';
@@ -3303,7 +3340,9 @@ function startGame(game) {
   state.bankNotice = game.bankNotice || '';
   state.questions = game.questions;
   state.sources = game.sources || [];
-  state.teamNames = { blue: cfg.blueName, red: cfg.redName };
+  state.teamNames = isDefaultTeamPair(cfg.blueName, cfg.redName)
+    ? { blue: 'Time Azul', red: 'Time Vermelho' }
+    : { blue: cfg.blueName, red: cfg.redName };
   state.timePerRound = cfg.timePerRound;
   resetMatch();
   showScreen('game');
@@ -3350,7 +3389,7 @@ function updateScoreboard() {
 }
 
 function updateRope() {
-  els.rope.style.transform = 'translate(calc(-50% + ' + (state.rope * 4) + '%), -50%)';
+  els.rope.style.transform = 'translate(calc(-50% + ' + (state.rope * 4) + '%), 0)';
   // a arena lê --pull para inclinar os times conforme quem está puxando
   els.rope.style.setProperty('--pull', String(state.rope));
 }
@@ -3674,10 +3713,14 @@ function launchConfetti(winner) {
 }
 
 els.rematchBtn.addEventListener('click', () => {
-  // Troca de lados: quem era azul vira vermelho e vice-versa.
-  const tmp = state.teamNames.blue;
-  state.teamNames.blue = state.teamNames.red;
-  state.teamNames.red = tmp;
+  // Troca de lados: os times mudam de lado e a cor fica no lado.
+  // Com nomes personalizados, eles acompanham o time; com os nomes
+  // padrão, "Time Azul" continua no painel azul (idem vermelho).
+  if (!isDefaultTeamPair(state.teamNames.blue, state.teamNames.red)) {
+    const tmp = state.teamNames.blue;
+    state.teamNames.blue = state.teamNames.red;
+    state.teamNames.red = tmp;
+  }
   els.blueNameInput.value = state.teamNames.blue;
   els.redNameInput.value = state.teamNames.red;
   resetMatch();
@@ -3758,7 +3801,7 @@ if ('serviceWorker' in navigator &&
     (window.location.protocol === 'https:' || window.location.hostname === 'localhost' ||
      window.location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {
       /* sem service worker o jogo online continua funcionando;
          o modo offline completo depende dele */
     });
