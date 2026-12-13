@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="pt-BR" data-asset-version="v19-autofit-1">
+<html lang="pt-BR" data-asset-version="v20-editar-banco-1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e o conteúdo principal e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
   <meta name="theme-color" content="#101c42">
   <title>Cabo de Guerra das Palavras</title>
-  <link rel="manifest" href="manifest.webmanifest?v=v19-autofit-1">
-  <link rel="icon" href="icon.svg?v=v19-autofit-1" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg?v=v19-autofit-1">
-  <link rel="stylesheet" href="styles.css?v=v19-autofit-1">
+  <link rel="manifest" href="manifest.webmanifest?v=v20-editar-banco-1">
+  <link rel="icon" href="icon.svg?v=v20-editar-banco-1" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg?v=v20-editar-banco-1">
+  <link rel="stylesheet" href="styles.css?v=v20-editar-banco-1">
   <script>
     /* Autocorreção de mistura de versões: se um service worker antigo
        entregar CSS de outra versão para este HTML (fundo claro com
        arena nova), limpa os caches uma única vez e recarrega. Só
        online, para nunca destruir o app shell offline. */
     (function () {
-      var expected = 'v19-autofit-1';
+      var expected = 'v20-editar-banco-1';
       try {
         var loaded = getComputedStyle(document.documentElement)
           .getPropertyValue('--cabo-asset-version').trim();
@@ -273,9 +273,10 @@
                  accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
           <p id="uploadStatus" class="status" role="status" aria-live="polite"></p>
           <p class="settings-note">
-            O envio guarda uma <strong>cópia do momento</strong>: editar o arquivo depois não atualiza o jogo sozinho.
-            Basta <strong>enviar de novo com o mesmo nome de arquivo</strong> para atualizar os bancos dele —
-            ou use a planilha conectada do Google Sheets abaixo para sincronização automática.
+            O envio guarda uma <strong>cópia do momento</strong> neste aparelho: editar o arquivo depois não atualiza o jogo sozinho.
+            Para editar um banco já enviado, use <strong>“Baixar para editar”</strong> na lista de bancos abaixo,
+            altere a planilha baixada e <strong>envie de volta com o mesmo nome</strong> para atualizar os bancos dele —
+            ou use a planilha conectada do Google Sheets para edição online com sincronização automática.
           </p>
         </div>
       </div>
@@ -298,7 +299,7 @@
           </p>
           <div class="sheet-settings-actions">
             <button id="openDefaultSheetBtn" class="secondary-btn" type="button" disabled
-                    title="Nenhuma planilha conectada ainda — crie uma ou cole o link abaixo.">
+                    title="Só funciona com uma planilha do Google Sheets conectada pelo link abaixo.">
               Abrir planilha padrão
             </button>
             <a id="createSheetLink" class="secondary-btn link-btn" href="/api/modelo"
@@ -307,6 +308,11 @@
               Baixar modelo de planilha
             </button>
           </div>
+          <p id="defaultSheetHint" class="settings-note default-sheet-hint">
+            “Abrir planilha padrão” só funciona depois de conectar uma planilha do Google Sheets pelo link abaixo
+            (edição online, com sincronização automática quando houver internet). Bancos de arquivo enviado são
+            cópias locais: editam-se com “Baixar para editar” na lista de bancos e reenviando o arquivo.
+          </p>
           <p class="settings-note">
             <strong>Criar uma planilha nova</strong> abre o <strong>mesmo modelo formatado</strong> no visualizador do Google,
             já com o nome padrão <strong>“Banco de Perguntas — Cabo de Guerra das Palavras”</strong> e a estrutura pronta para popular.
@@ -552,7 +558,7 @@
 
   <div id="confetti" class="confetti" aria-hidden="true"></div>
 
-  <script src="modelo-planilha.js?v=v19-autofit-1" defer></script>
-  <script src="app.js?v=v19-autofit-1" defer></script>
+  <script src="modelo-planilha.js?v=v20-editar-banco-1" defer></script>
+  <script src="app.js?v=v20-editar-banco-1" defer></script>
 </body>
 </html>

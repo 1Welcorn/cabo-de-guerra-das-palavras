@@ -7,13 +7,16 @@
    mesmo nome com const gera SyntaxError que derruba o app inteiro. */
 const buildTemplateWorkbookBytesLocal =
   globalThis.CaboTemplateModel.buildTemplateWorkbookBytes;
+/* Idem: nome local próprio para o gerador de planilha de um banco. */
+const buildBankWorkbookBytesLocal =
+  globalThis.CaboTemplateModel.buildWorkbookBytesFromRows;
 
 /* Versão dos assets: precisa ser igual ao ?v= do index.html, ao
    --cabo-asset-version do styles.css e ao CACHE_VERSION do sw.js.
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v19-autofit-1';
+const CABO_ASSET_VERSION = 'v20-editar-banco-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -224,7 +227,8 @@ const els = {
   importSheetBtn: $('importSheetBtn'), sheetStatus: $('sheetStatus'),
   connectionsPanel: $('connectionsPanel'), connectionList: $('connectionList'),
   connectionStatus: $('connectionStatus'),
-  defaultSheetStatus: $('defaultSheetStatus'), openDefaultSheetBtn: $('openDefaultSheetBtn'),
+  defaultSheetStatus: $('defaultSheetStatus'), defaultSheetHint: $('defaultSheetHint'),
+  openDefaultSheetBtn: $('openDefaultSheetBtn'),
   createSheetLink: $('createSheetLink'), createSheetStatus: $('createSheetStatus'),
   downloadTemplateBtn: $('downloadTemplateBtn'),
   uploadDropZone: $('uploadDropZone'), uploadFileInput: $('uploadFileInput'),
@@ -1575,9 +1579,25 @@ function uploadDisplayName(fileName) {
   return cleanText(String(fileName || '').split(/[\\/]/).pop(), 180) || 'planilha enviada';
 }
 
+/*
+ * Remove o sufixo de download duplicado que o navegador/Windows põe
+ * ao baixar o mesmo arquivo de novo: "modelo (1).xlsx", "modelo (2).xlsx"
+ * são o mesmo arquivo de "modelo.xlsx" para fins de atualização.
+ * Sem isso, reenviar a cópia "(1)" duplicava todos os bancos.
+ */
+function stripDuplicateDownloadSuffix(baseName) {
+  let base = String(baseName == null ? '' : baseName).trim();
+  let previous = '';
+  while (base !== previous) {
+    previous = base;
+    base = base.replace(/\s*\(\d+\)\s*$/, '').trim();
+  }
+  return base;
+}
+
 function normalizedUploadBaseName(fileName) {
   const display = uploadDisplayName(fileName);
-  const base = display.replace(/\.(xlsx|csv)$/i, '');
+  const base = stripDuplicateDownloadSuffix(display.replace(/\.(xlsx|csv)$/i, ''));
   return normalizeKey(base) || 'planilha';
 }
 
@@ -2071,14 +2091,27 @@ async function parseUploadedSpreadsheetBytes(fileName, bytes, options) {
   };
 }
 
+/*
+ * Um banco de arquivo pertence a este envio se a chave bate OU se o
+ * nome guardado, normalizado hoje, gera a mesma chave. A segunda
+ * condição alcança bancos antigos criados a partir de "modelo (1).xlsx"
+ * (chave antiga, com o "(1)"), para o reenvio substituí-los em vez de
+ * deixar a duplicata para sempre na lista.
+ */
+function bankBelongsToUpload(bank, fileKey) {
+  if (!bank || bank.origin !== 'arquivo') return false;
+  if (bank.fileKey === fileKey) return true;
+  return Boolean(bank.fileName) && uploadFileKey(bank.fileName) === fileKey;
+}
+
 function banksForUpload(banks, fileKey) {
   return (Array.isArray(banks) ? banks : []).filter((bank) =>
-    bank && bank.origin === 'arquivo' && bank.fileKey === fileKey);
+    bankBelongsToUpload(bank, fileKey));
 }
 
 function replaceBanksFromUpload(existingBanks, newBanks, fileKey) {
   const kept = (Array.isArray(existingBanks) ? existingBanks : []).filter((bank) =>
-    !(bank && bank.origin === 'arquivo' && bank.fileKey === fileKey));
+    !bankBelongsToUpload(bank, fileKey));
   return (Array.isArray(newBanks) ? newBanks : []).concat(kept);
 }
 
@@ -2089,7 +2122,8 @@ function prepareUploadedImport(existingBanks, rows, meta) {
   const nowIso = validIsoOrNull(info.nowIso) || new Date().toISOString();
   const defaultBankName = cleanText(
     info.defaultBankName ||
-      fileName.replace(/\.(xlsx|csv)$/i, '').replace(/[-_]+/g, ' '),
+      stripDuplicateDownloadSuffix(fileName.replace(/\.(xlsx|csv)$/i, ''))
+        .replace(/[-_]+/g, ' '),
     80
   );
   const result = rowsToBanks(rows, {
@@ -2125,14 +2159,83 @@ function prepareUploadedImport(existingBanks, rows, meta) {
       'BANKS_LIMIT'
     );
   }
+  const replacedFileNames = Array.from(new Set(
+    oldBanks.map((bank) => bank.fileName).filter(Boolean)));
   return {
     result,
     banks: merged,
     unchanged,
     fileName,
     fileKey,
-    contentHash: info.contentHash || ''
+    contentHash: info.contentHash || '',
+    replacedBankCount: unchanged ? 0 : oldBanks.length,
+    replacedFileNames: unchanged ? [] : replacedFileNames,
+    replacedDuplicateCopy: !unchanged && replacedFileNames.some(
+      (name) => name !== fileName && uploadFileKey(name) === fileKey)
   };
+}
+
+/* ---------------- baixar banco para editar ----------------
+   Arquivo enviado é cópia local, sem ligação com o arquivo original:
+   para editar, o jogo gera a planilha formatada já preenchida com as
+   perguntas do banco; o professor edita e reenvia pelo cartão
+   "Enviar planilha do aparelho". Com o nome original (sem "(1)"),
+   o reenvio atualiza os mesmos bancos em vez de duplicar. */
+
+function bankToSheetRows(bank) {
+  const safeBank = bank || {};
+  const bankName = String(safeBank.name || safeBank.topic || 'Banco de perguntas');
+  const topic = String(safeBank.topic || bankName);
+  const grade = String(safeBank.grade || '');
+  const difficulty = normalizeDifficulty(safeBank.difficulty);
+  return (Array.isArray(safeBank.questions) ? safeBank.questions : [])
+    .map(validateQuestion)
+    .filter(Boolean)
+    .map((question) => {
+      if (question.type === 'boolean') {
+        return [
+          bankName, topic, grade, difficulty, question.question,
+          'verdadeiro_falso', '', '', '', '',
+          question.correctIndex === 0 ? 'Verdadeiro' : 'Falso',
+          question.explanation || ''
+        ];
+      }
+      const alternatives = question.options.slice(0, 4);
+      while (alternatives.length < 4) alternatives.push('');
+      return [
+        bankName, topic, grade, difficulty, question.question,
+        'multipla_escolha',
+        alternatives[0], alternatives[1], alternatives[2], alternatives[3],
+        'ABCD'[question.correctIndex] || 'A',
+        question.explanation || ''
+      ];
+    });
+}
+
+function sanitizeExportBaseName(value, fallback) {
+  const cleaned = String(value == null ? '' : value)
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[. ]+|[. ]+$/g, '')
+    .slice(0, 110)
+    .trim();
+  return cleaned || fallback || 'banco-de-perguntas';
+}
+
+/*
+ * Nome do arquivo baixado para editar. Arquivo enviado: o nome
+ * original (sem "(1)", sempre .xlsx), para o reenvio atualizar os
+ * mesmos bancos. IA/Sheets: nome estável derivado do banco; o
+ * reenvio entra como banco de "Arquivo enviado".
+ */
+function bankExportFileName(bank) {
+  const safeBank = bank || {};
+  if (safeBank.origin === 'arquivo' && safeBank.fileName) {
+    const base = stripDuplicateDownloadSuffix(
+      uploadDisplayName(safeBank.fileName).replace(/\.(xlsx|csv)$/i, ''));
+    return sanitizeExportBaseName(base, 'banco-de-perguntas') + '.xlsx';
+  }
+  return 'banco-perguntas-' + slugify(safeBank.name || safeBank.topic || 'banco') + '.xlsx';
 }
 
 
@@ -2164,7 +2267,11 @@ function validateBank(raw) {
     connectionId: origin === 'sheets' ? (cleanText(raw.connectionId, 500) || null) : null,
     connectionOptOut: origin === 'sheets' ? Boolean(raw.connectionOptOut) : false,
     fileName: origin === 'arquivo' ? cleanText(raw.fileName, 180) : '',
-    fileKey: origin === 'arquivo' ? cleanText(raw.fileKey, 300) : '',
+    /* Chave recalculada do nome: bancos antigos de "modelo (1).xlsx"
+       passam a pertencer ao mesmo arquivo de "modelo.xlsx". */
+    fileKey: origin === 'arquivo'
+      ? (raw.fileName ? uploadFileKey(raw.fileName) : cleanText(raw.fileKey, 300))
+      : '',
     contentHash: origin === 'arquivo' ? cleanText(raw.contentHash, 120) : '',
     uploadedAt: origin === 'arquivo' ? validIsoOrNull(raw.uploadedAt) : null,
     syncedAt: validIsoOrNull(raw.syncedAt) || validIsoOrNull(raw.createdAt),
@@ -2403,10 +2510,14 @@ function renderConnections() {
   const connections = loadConnections();
   const defaultConnection = getDefaultConnection(connections);
 
+  const uploadedBankCount = loadImportedBanks()
+    .filter((bank) => bank.origin === 'arquivo').length;
+
   if (els.defaultSheetStatus) {
     if (!defaultConnection) {
-      els.defaultSheetStatus.textContent =
-        'Nenhuma planilha conectada ainda — crie uma nova ou cole o link da sua planilha abaixo para conectar.';
+      els.defaultSheetStatus.textContent = uploadedBankCount
+        ? 'Nenhuma planilha do Google Sheets conectada ainda. Os bancos de “Arquivo enviado” da lista acima são cópias guardadas neste aparelho — eles não têm uma planilha online para abrir aqui.'
+        : 'Nenhuma planilha conectada ainda — crie uma nova ou cole o link da sua planilha abaixo para conectar.';
     } else {
       const parts = ['Planilha padrão atual: ' + connectionDisplayName(defaultConnection)];
       if (defaultConnection.source && defaultConnection.source.sheetName) {
@@ -2428,9 +2539,30 @@ function renderConnections() {
     const openUrl = defaultConnection ? sheetOpenUrl(defaultConnection.source) : '';
     els.openDefaultSheetBtn.disabled = !openUrl;
     els.openDefaultSheetBtn.title = openUrl
-      ? ''
-      : 'Nenhuma planilha conectada ainda — crie uma ou cole o link abaixo.';
+      ? 'Abre a planilha padrão no Google Sheets, em outra aba, para editar online.'
+      : 'Só funciona com uma planilha do Google Sheets conectada pelo link abaixo.';
     els.openDefaultSheetBtn.dataset.openUrl = openUrl || '';
+  }
+
+  /* Explicação visível (não só no title): arquivo enviado não abre
+     aqui; ele se edita baixando o banco e reenviando o arquivo. */
+  if (els.defaultSheetHint) {
+    if (defaultConnection) {
+      els.defaultSheetHint.textContent =
+        '“Abrir planilha padrão” abre a planilha conectada no Google Sheets para você editar online; ' +
+        'com a sincronização automática ligada, as mudanças chegam ao jogo quando houver internet.';
+    } else if (uploadedBankCount) {
+      els.defaultSheetHint.textContent =
+        'Por isso o botão “Abrir planilha padrão” está desligado: ele só abre uma planilha do Google Sheets ' +
+        'conectada pelo link abaixo (edição online, com sincronização automática). Para editar um banco de ' +
+        '“Arquivo enviado”, use “Baixar para editar” na lista de bancos acima, edite a planilha baixada e ' +
+        'envie de volta no cartão “Enviar planilha do aparelho” — o reenvio com o mesmo nome atualiza o banco.';
+    } else {
+      els.defaultSheetHint.textContent =
+        '“Abrir planilha padrão” só funciona depois de conectar uma planilha do Google Sheets pelo link abaixo ' +
+        '(edição online, com sincronização automática quando houver internet). Bancos de arquivo enviado são ' +
+        'cópias locais: editam-se com “Baixar para editar” na lista de bancos e reenviando o arquivo.';
+    }
   }
 
   els.connectionsPanel.hidden = connections.length === 0;
@@ -2817,8 +2949,15 @@ function uploadSummaryText(prepared, parsed) {
     text += ' ' + result.ignored + (result.ignored === 1 ? ' linha foi ignorada' : ' linhas foram ignoradas') +
       ' (inválida, duplicada ou acima do limite por banco).';
   }
+  if (prepared.replacedBankCount > 0) {
+    text += ' Os bancos que já existiam deste arquivo foram atualizados (sem duplicar)' +
+      (prepared.replacedDuplicateCopy
+        ? ', inclusive a cópia com “(1)” no nome, que saiu da lista'
+        : '') + '.';
+  }
   text += ' Já pode jogar offline pela lista de bancos. É uma cópia do momento do envio: ' +
-    'se editar o arquivo depois, envie de novo com o mesmo nome para atualizar os bancos dele.';
+    'para editar depois, use “Baixar para editar” no banco, edite a planilha e envie de volta ' +
+    'com o mesmo nome para atualizar.';
   return text;
 }
 
@@ -3009,6 +3148,29 @@ function renderBanks() {
       sync.title = navigator.onLine ? '' : 'Precisa de internet para atualizar';
       sync.addEventListener('click', () => resyncBank(bank));
       actions.appendChild(sync);
+    }
+
+    if (bank.origin === 'arquivo' || bank.origin === 'ia' || bank.origin === 'sheets') {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'ghost-btn';
+      edit.textContent = 'Baixar para editar';
+      edit.title = bank.origin === 'arquivo'
+        ? 'Baixa a planilha formatada já preenchida com as perguntas deste banco. Edite e envie de volta no cartão “Enviar planilha do aparelho” para atualizar.'
+        : (bank.origin === 'ia'
+          ? 'Baixa a planilha formatada já preenchida com as perguntas deste banco. Ao reenviar o arquivo editado, ele entra como banco de “Arquivo enviado”.'
+          : 'Baixa uma cópia editável deste banco. Para mudar o banco sincronizado, edite a planilha no Google Sheets; o reenvio deste arquivo cria um banco de “Arquivo enviado”, sem alterar a planilha conectada.');
+      edit.addEventListener('click', () => downloadBankForEditing(bank));
+      actions.appendChild(edit);
+
+      const hint = document.createElement('small');
+      hint.className = 'bank-edit-hint';
+      hint.textContent = bank.origin === 'arquivo'
+        ? 'Para editar: “Baixar para editar”, altere a planilha e envie de volta com o mesmo nome para atualizar este banco.'
+        : (bank.origin === 'ia'
+          ? 'Para editar: “Baixar para editar” e reenvie o arquivo no cartão “Enviar planilha do aparelho”.'
+          : 'Para editar o banco sincronizado, abra a planilha no Google Sheets; “Baixar para editar” é uma cópia.');
+      info.appendChild(hint);
     }
 
     if (bank.origin === 'sheets' || bank.origin === 'arquivo' || bank.origin === 'ia') {
@@ -3994,6 +4156,55 @@ function setupCreateSheetLink() {
     }
     if (els.downloadTemplateBtn) els.downloadTemplateBtn.focus();
   });
+}
+
+/*
+ * Baixa a planilha formatada já preenchida com as perguntas de um
+ * banco salvo, para o professor editar fora do jogo e reenviar.
+ * Arquivo enviado volta com o nome original (sem "(1)"), então o
+ * reenvio atualiza os mesmos bancos em vez de duplicar.
+ */
+function downloadBankForEditing(bank) {
+  try {
+    const rows = bankToSheetRows(bank);
+    if (!rows.length) {
+      setBankStatus('Este banco não tem perguntas para baixar.', 'error');
+      return;
+    }
+    const bytes = buildBankWorkbookBytesLocal(rows, {
+      helpRows: [
+        ['Como editar este banco', ''],
+        ['O que é este arquivo', 'É a planilha do banco “' + bank.name + '”, gerada pelo jogo já preenchida com as perguntas salvas neste aparelho, na mesma estrutura do modelo formatado.'],
+        ['Editar', 'Altere, apague ou acrescente perguntas na aba Perguntas (uma pergunta por linha). Não apague a primeira linha, com os nomes das colunas. As colunas Dificuldade, Tipo e Resposta correta têm listinha para escolher.'],
+        ['Atualizar no jogo', bank.origin === 'arquivo'
+          ? 'Salve mantendo o mesmo nome de arquivo e envie de volta no cartão “Enviar planilha do aparelho” do jogo: os bancos deste arquivo são atualizados, sem duplicar.'
+          : 'Envie o arquivo editado no cartão “Enviar planilha do aparelho” do jogo: ele entra como banco de “Arquivo enviado”.'],
+        ['Atenção', 'Quem tiver este arquivo consegue ver as perguntas e as respostas. Não coloque dados pessoais de alunos na planilha.']
+      ]
+    });
+    const blob = new Blob([bytes], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+    const fileName = bankExportFileName(bank);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    setBankStatus(
+      'Planilha do banco “' + bank.name + '” baixada (' + fileName + '), já preenchida. ' +
+      (bank.origin === 'arquivo'
+        ? 'Edite, salve com o mesmo nome e envie de volta no cartão “Enviar planilha do aparelho” para atualizar este banco.'
+        : (bank.origin === 'ia'
+          ? 'Edite e envie o arquivo no cartão “Enviar planilha do aparelho”: ele entra como banco de “Arquivo enviado” (o banco gerado com IA continua na lista até você apagá-lo).'
+          : 'É uma cópia: para mudar o banco sincronizado, edite a planilha no Google Sheets. Reenviar este arquivo cria um banco de “Arquivo enviado”, sem alterar a planilha conectada.'))
+    );
+  } catch (e) {
+    setBankStatus('Não consegui gerar a planilha deste banco neste navegador. Tente de novo ou baixe o modelo formatado nas configurações da planilha.', 'error');
+  }
 }
 
 /* Baixa o modelo formatado (.xlsx gerado aqui mesmo, sem internet). */

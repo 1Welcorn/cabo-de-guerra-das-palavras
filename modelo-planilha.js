@@ -193,11 +193,19 @@ function sheetCellXml(rowNumber, colIndex, value, styleIndex) {
     xmlEscape(text) + '</t></is></c>';
 }
 
-function templateQuestionsSheetXml() {
+function normalizeWorkbookRows(rows) {
+  return (Array.isArray(rows) ? rows : []).map((row) =>
+    TEMPLATE_HEADERS.map((unused, index) =>
+      String(row && row[index] != null ? row[index] : '')));
+}
+
+function templateQuestionsSheetXml(inputRows) {
+  const dataRows = inputRows === undefined ? TEMPLATE_ROWS : normalizeWorkbookRows(inputRows);
   const widths = [24, 24, 16, 14, 46, 20, 18, 18, 18, 18, 16, 48];
   const centeredCols = new Set([2, 3, 5, 10]); // Turma, Dificuldade, Tipo, Resposta
   const blankRows = 20; // linhas vazias já formatadas para continuar preenchendo
-  const lastRow = 1 + TEMPLATE_ROWS.length + blankRows;
+  const lastRow = 1 + dataRows.length + blankRows;
+  const validationLastRow = Math.max(201, lastRow);
 
   let cols = '<cols>';
   widths.forEach((width, i) => {
@@ -208,7 +216,7 @@ function templateQuestionsSheetXml() {
   let rows = '<row r="1" ht="32" customHeight="1">' +
     TEMPLATE_HEADERS.map((header, i) => sheetCellXml(1, i, header, 1)).join('') + '</row>';
 
-  TEMPLATE_ROWS.forEach((values, rowIndex) => {
+  dataRows.forEach((values, rowIndex) => {
     const rowNumber = rowIndex + 2;
     const alt = rowIndex % 2 === 1;
     const lines = Math.max(
@@ -225,8 +233,8 @@ function templateQuestionsSheetXml() {
   });
 
   for (let i = 0; i < blankRows; i++) {
-    const rowNumber = TEMPLATE_ROWS.length + 2 + i;
-    const alt = (TEMPLATE_ROWS.length + i) % 2 === 1;
+    const rowNumber = dataRows.length + 2 + i;
+    const alt = (dataRows.length + i) % 2 === 1;
     rows += '<row r="' + rowNumber + '" ht="30" customHeight="1">' +
       TEMPLATE_HEADERS.map((unused, colIndex) => sheetCellXml(
         rowNumber, colIndex, '',
@@ -237,13 +245,13 @@ function templateQuestionsSheetXml() {
   const validations =
     '<dataValidations count="3">' +
     '<dataValidation type="list" allowBlank="1" showErrorMessage="0" ' +
-    'promptTitle="Dificuldade" prompt="Escolha: facil, medio ou dificil." sqref="D2:D201">' +
+    'promptTitle="Dificuldade" prompt="Escolha: facil, medio ou dificil." sqref="D2:D' + validationLastRow + '">' +
     '<formula1>"facil,medio,dificil"</formula1></dataValidation>' +
     '<dataValidation type="list" allowBlank="1" showErrorMessage="0" ' +
-    'promptTitle="Tipo" prompt="multipla_escolha usa as alternativas; verdadeiro_falso deixa as alternativas em branco." sqref="F2:F201">' +
+    'promptTitle="Tipo" prompt="multipla_escolha usa as alternativas; verdadeiro_falso deixa as alternativas em branco." sqref="F2:F' + validationLastRow + '">' +
     '<formula1>"multipla_escolha,verdadeiro_falso"</formula1></dataValidation>' +
     '<dataValidation type="list" allowBlank="1" showErrorMessage="0" ' +
-    'promptTitle="Resposta correta" prompt="Letra da alternativa certa (A a D) ou Verdadeiro/Falso. Também pode escrever o texto exato da alternativa." sqref="K2:K201">' +
+    'promptTitle="Resposta correta" prompt="Letra da alternativa certa (A a D) ou Verdadeiro/Falso. Também pode escrever o texto exato da alternativa." sqref="K2:K' + validationLastRow + '">' +
     '<formula1>"A,B,C,D,Verdadeiro,Falso"</formula1></dataValidation>' +
     '</dataValidations>';
 
@@ -265,9 +273,10 @@ function templateQuestionsSheetXml() {
     '</worksheet>';
 }
 
-function templateHelpSheetXml() {
+function templateHelpSheetXml(helpRows) {
+  const rowsToUse = Array.isArray(helpRows) && helpRows.length ? helpRows : TEMPLATE_HELP_ROWS;
   let rows = '';
-  TEMPLATE_HELP_ROWS.forEach((pair, index) => {
+  rowsToUse.forEach((pair, index) => {
     const rowNumber = index + 1;
     if (index === 0) {
       rows += '<row r="1" ht="30" customHeight="1">' +
@@ -284,7 +293,7 @@ function templateHelpSheetXml() {
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
     '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
-    '<dimension ref="A1:B' + TEMPLATE_HELP_ROWS.length + '"/>' +
+    '<dimension ref="A1:B' + rowsToUse.length + '"/>' +
     '<sheetViews><sheetView workbookViewId="0">' +
     '<selection activeCell="A1" sqref="A1"/></sheetView></sheetViews>' +
     '<sheetFormatPr defaultRowHeight="30"/>' +
@@ -338,8 +347,14 @@ function templateStylesXml() {
     '</styleSheet>';
 }
 
-/* Gera os bytes do modelo .xlsx formatado (aba Perguntas + aba Como usar). */
-function buildTemplateWorkbookBytes() {
+/*
+ * Gera os bytes de um .xlsx formatado (aba Perguntas + aba Como usar).
+ * Sem argumentos, é o modelo com exemplos. Com linhas arbitrárias
+ * (12 colunas, na ordem de TEMPLATE_HEADERS), vira a planilha de um
+ * banco já salvo, pronta para editar e reenviar ao jogo.
+ */
+function buildWorkbookBytesFromRows(rows, options) {
+  const opts = options || {};
   const contentTypes =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -402,12 +417,17 @@ function buildTemplateWorkbookBytes() {
     { name: '_rels/.rels', text: rootRels },
     { name: 'xl/workbook.xml', text: workbook },
     { name: 'xl/_rels/workbook.xml.rels', text: workbookRels },
-    { name: 'xl/worksheets/sheet1.xml', text: templateQuestionsSheetXml() },
-    { name: 'xl/worksheets/sheet2.xml', text: templateHelpSheetXml() },
+    { name: 'xl/worksheets/sheet1.xml', text: templateQuestionsSheetXml(rows) },
+    { name: 'xl/worksheets/sheet2.xml', text: templateHelpSheetXml(opts.helpRows) },
     { name: 'xl/styles.xml', text: templateStylesXml() },
     { name: 'docProps/core.xml', text: coreProps },
     { name: 'docProps/app.xml', text: appProps }
   ]);
+}
+
+/* Modelo com exemplos: exatamente os bytes de sempre. */
+function buildTemplateWorkbookBytes() {
+  return buildWorkbookBytesFromRows(undefined);
 }
 
 /*
@@ -431,5 +451,6 @@ globalThis.CaboTemplateModel = {
   TEMPLATE_ROWS,
   TEMPLATE_HELP_ROWS,
   buildTemplateWorkbookBytes,
+  buildWorkbookBytesFromRows,
   buildTemplateCsvText
 };

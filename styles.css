@@ -1265,7 +1265,7 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
   /* marcador lido pela autocorreção do index.html: precisa ser
      igual à versão (?v=) dos assets e ao CACHE_VERSION do sw.js */
-  --cabo-asset-version: v19-autofit-1;
+  --cabo-asset-version: v20-editar-banco-1;
 }
 
 body {
@@ -1375,6 +1375,7 @@ footer { color: var(--muted); }
 }
 .settings-note { color: var(--muted); }
 .default-sheet-status { color: #eaf0ff; }
+.bank-item .bank-edit-hint { color: var(--muted); }
 .checkbox-field small { color: var(--muted); }
 .checkbox-field input { accent-color: var(--gold); }
 .steps-list code { background: var(--field); color: #ffe9a8; }
