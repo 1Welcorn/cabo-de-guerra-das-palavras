@@ -4,9 +4,11 @@
 // 1. (Opcional) Se houver TAVILY_API_KEY ou BRAVE_SEARCH_API_KEY, busca
 //    fontes sobre o tema e o conteúdo principal na web e passa
 //    trechos + URLs para o modelo. O tema é o cenário da lição; o
-//    conteúdo é o alvo principal de aprendizagem, trabalhado por
-//    assimilação contextualizada (significado/uso em contexto, com
-//    prática de forma apenas como consolidação minoritária).
+//    conteúdo é o alvo principal de aprendizagem. A geração segue
+//    uma arquitetura pedagógica de assimilação contextualizada:
+//    compreensão em contexto, forma-significado-função, aplicação
+//    comunicativa, padrões/inferência e pouca verificação explícita,
+//    em progressão cognitiva e com feedback como intervenção.
 //    Sem chave de busca, o modelo gera a partir do próprio conhecimento
 //    e "sources" volta vazio — nenhuma URL é inventada.
 // 2. Gera as perguntas com um provedor de IA: Meta/Muse
@@ -15,7 +17,11 @@
 //    OpenAI -> Gemini -> Meta, para não mudar o comportamento de quem
 //    já tinha chave antiga cadastrada; AI_PROVIDER=meta|openai|gemini
 //    força a escolha entre as chaves cadastradas.
-// 3. Valida e normaliza o JSON do modelo antes de devolver ao navegador.
+// 3. Valida e normaliza o JSON do modelo, confere a qualidade
+//    pedagógica estrutural (diversidade de categorias, repetições,
+//    explicações) e, só se houver problema objetivo importante,
+//    pede UMA rodada de reparo ao mesmo provedor antes de devolver
+//    o melhor conjunto válido ao navegador.
 //
 // As chaves ficam só no servidor (variáveis de ambiente da Vercel) e
 // nunca são enviadas ao cliente. Sem nenhuma chave de IA, responde
@@ -32,6 +38,72 @@ const DIFFICULTY_LABEL = {
   media: 'média (exige atenção e um pouco de raciocínio)',
   dificil: 'difícil (desafiadora, mas justa para a turma indicada)'
 };
+
+/*
+ * Arquitetura pedagógica: cada questão gerada recebe uma categoria
+ * interna (metadado para validação e para a revisão do professor;
+ * não é terminologia mostrada ao estudante durante a partida).
+ * A distribuição é uma referência flexível — compreensão em contexto
+ * predomina e a verificação explícita é a menor parte.
+ */
+const PEDAGOGICAL_CATEGORIES = [
+  {
+    id: 'compreensao_contextualizada',
+    share: 0.35,
+    label: 'Compreensão em contexto',
+    guidance: 'ler/ouvir um mini-texto, diálogo ou situação e compreender o que acontece, expondo o aluno ao conteúdo de forma natural e recorrente'
+  },
+  {
+    id: 'forma_significado_funcao',
+    share: 0.25,
+    label: 'Forma, significado e função',
+    guidance: 'associar a forma do conteúdo ao significado/função que ela cumpre na situação (Structured Input: a pista de forma ajuda a decidir o sentido)'
+  },
+  {
+    id: 'aplicacao_comunicativa',
+    share: 0.15,
+    label: 'Aplicação em situação',
+    guidance: 'usar o conteúdo para resolver uma situação, alcançar um objetivo comunicativo ou transferir o aprendido para um contexto novo'
+  },
+  {
+    id: 'padroes_inferencia',
+    share: 0.15,
+    label: 'Padrões e inferência',
+    guidance: 'comparar exemplos, perceber semelhanças/diferenças, inferir uma relação ou descobrir um padrão a partir das evidências'
+  },
+  {
+    id: 'verificacao_explicita',
+    share: 0.10,
+    label: 'Verificação explícita',
+    guidance: 'verificar diretamente uma regra, forma, definição ou procedimento, como consolidação — nunca como método único'
+  }
+];
+const CATEGORY_IDS = new Set(PEDAGOGICAL_CATEGORIES.map((c) => c.id));
+
+/*
+ * Converte as proporções em contagens concretas pelo método do
+ * maior resto, somando exatamente a quantidade pedida.
+ * Ex.: 4 -> 1/1/1/1/0; 10 -> 4/3/1/1/1; 12 -> 4/3/2/2/1;
+ * 20 -> 7/5/3/3/2 (na ordem de PEDAGOGICAL_CATEGORIES).
+ */
+function categoryTargets(count) {
+  const raw = PEDAGOGICAL_CATEGORIES.map((c) => count * c.share);
+  const targets = raw.map((value) => Math.floor(value));
+  let remaining = count - targets.reduce((sum, value) => sum + value, 0);
+  const byRemainder = raw
+    .map((value, index) => ({ index, remainder: value - Math.floor(value) }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (const item of byRemainder) {
+    if (remaining <= 0) break;
+    targets[item.index] += 1;
+    remaining -= 1;
+  }
+  const result = {};
+  PEDAGOGICAL_CATEGORIES.forEach((category, index) => {
+    result[category.id] = targets[index];
+  });
+  return result;
+}
 
 function send(res, status, payload) {
   res.statusCode = status;
@@ -209,68 +281,73 @@ async function searchSources(input) {
 
 function buildPrompt(input, sources) {
   const booleanCount = input.count >= 8 ? Math.max(2, Math.round(input.count / 4)) : 1;
+  const targets = categoryTargets(input.count);
+  const target = input.content || input.topic;
   const lines = [
-    'Você é um professor criando perguntas para um jogo educacional de cabo de guerra em sala de aula.',
+    'Você é um professor criando uma partida para um jogo educacional de cabo de guerra em sala de aula.',
+    'Princípio norteador: o estudante não precisa saber tudo para jogar; ele também deve aprender jogando. A partida é um ambiente de aprendizagem, prática, assimilação, consolidação e avaliação formativa — não apenas uma prova gamificada.',
     ''
   ];
 
-  if (input.topic) lines.push('Tema da atividade (cenário/contexto da lição): ' + input.topic);
+  if (input.topic) lines.push('Tema da atividade (universo/contexto significativo da lição): ' + input.topic);
   if (input.content) {
-    lines.push('Conteúdo principal (alvo principal de aprendizagem): ' + input.content);
+    lines.push('Conteúdo principal (conhecimento/habilidade a desenvolver): ' + input.content);
   }
   lines.push(
     'Turma/faixa etária: ' + input.grade,
     'Dificuldade: ' + DIFFICULTY_LABEL[input.difficulty],
     'Quantidade de perguntas: exatamente ' + input.count,
     '',
-    'Regras:',
-    '- Escreva em português brasileiro. Se o tema ou o conteúdo envolver aprender outro idioma (ex.: animais em inglês ou Present Perfect), as palavras/perguntas podem estar nesse idioma, mas as explicações devem ficar em português.',
+    'Regras gerais:',
+    '- Escreva em português brasileiro. Se o tema ou o conteúdo envolver aprender outro idioma (ex.: animais em inglês ou Present Perfect), os textos/perguntas podem estar nesse idioma, mas as explicações devem ficar em português.',
     '- Misture os tipos: cerca de ' + booleanCount + ' perguntas de verdadeiro ou falso (type "boolean") e o restante de múltipla escolha (type "multiple") com exatamente 4 alternativas.',
-    '- Cada pergunta deve ter uma única resposta correta, alternativas plausíveis (sem pegadinhas injustas) e linguagem adequada à turma.',
-    '- Não repita perguntas nem o mesmo fato/exemplo duas vezes.',
-    '- A explicação (explanation) deve ser curta (1 ou 2 frases), ensinar o conteúdo e poder ser lida em voz alta para a turma.',
-    '- Não invente fatos: se não tiver certeza de algo, escolha outro aspecto seguro do tema/conteúdo.'
+    '- Cada pergunta deve ter uma única resposta defensável, linguagem adequada à turma e suporte contextual suficiente para funcionar sozinha, mesmo se o professor pular alguma rodada.',
+    '- Não repita perguntas, fatos, exemplos nem o mesmo molde só trocando uma palavra ou número.',
+    '- Não invente fatos: se não tiver certeza de algo, escolha outro aspecto seguro do tema/conteúdo.',
+    '- Não use terminologia pedagógica técnica nas perguntas nem nas explicações para os estudantes; os fundamentos abaixo orientam a sua criação, não viram conteúdo da partida.',
+    '',
+    'Arquitetura pedagógica obrigatória — assimilação contextualizada:',
+    '- Fundamentos internos da geração: Focus on Form (atenção à forma dentro de contextos significativos), Input Flood (exposição recorrente e significativa ao conteúdo ao longo da partida), Structured Input (associação entre forma e significado), aprendizagem implícita e indutiva (perceber padrões a partir de exemplos), abordagem comunicativa, aprendizagem contextualizada e avaliação formativa (cada rodada ensina e revela o que ainda falta).',
+    '- O alvo de aprendizagem é “' + target + '”. Ele deve aparecer de maneira pedagogicamente intencional em toda a questão: enunciados, mini-textos, diálogos, situações-problema, alternativas, explicações e exemplos complementares. Questões de compreensão não podem usar o alvo apenas como decoração: compreender/assimilar/aplicar o alvo precisa fazer parte do caminho para responder.',
+    '- Não reduza a partida a testar regras, completar lacunas ou identificar a estrutura correta. O estudante também assimila por leitura, interpretação, exposição recorrente, percepção de padrões e compreensão de situações contextualizadas.',
+    '- Distribuição pedagógica intencional (referência flexível, adaptável à disciplina, ao conteúdo e ao nível, mas mire estes números nesta partida):'
   );
 
-  if (input.content) {
+  for (const category of PEDAGOGICAL_CATEGORIES) {
+    lines.push(
+      '  • ' + targets[category.id] + ' de ' + input.count + ' — category "' + category.id +
+      '" (' + category.label + '): ' + category.guidance + '.'
+    );
+  }
+
+  lines.push(
+    '- A verificação explícita é a menor parte: mire ' + targets.verificacao_explicita +
+      ' pergunta(s) e, mesmo adaptando, não passe de cerca de 20% da partida. Perguntas só de forma/regra são bem-vindas como consolidação, nunca como única metodologia.',
+    '- Progressão cognitiva na ordem do JSON, com dificuldade crescente suave: (1) familiarização e exposição inicial; (2) reconhecimento; (3) compreensão; (4) associação e interpretação; (5) inferência e descoberta de padrões; (6) aplicação; (7) consolidação e transferência para um contexto novo. Não pressupor domínio prévio: as primeiras perguntas devem ensinar pelo contexto quem ainda sabe pouco, reaproveitando vocabulário, personagens, situações e ideias para criar familiaridade.',
+    '- Varie as tarefas dentro de múltipla escolha e verdadeiro/falso, conforme a natureza do conhecimento: interpretar um mini-texto/diálogo; escolher a frase/exemplo adequado a uma situação ou objetivo; completar um diálogo pelo sentido; relacionar ideia e exemplo; identificar pista/marcador de contexto; julgar o significado de uma afirmação; escolher continuação coerente; comparar exemplos e inferir o padrão; aplicar o conceito numa situação nova; resolver um problema contextualizado. Distinga memorização, compreensão, interpretação, raciocínio, aplicação e resolução de problemas — não apenas troque palavras dentro de modelos fixos.',
+    '- Adapte as estratégias à disciplina e à natureza do conteúdo: em línguas, forma-significado-função e uso comunicativo; em Matemática, relações, representações, estimativa e resolução de problemas em contexto; em Ciências, observação, evidências, causa-efeito e modelos; em História/Geografia, fontes, tempo, espaço, causas e consequências; em Português, leitura, sentido, gênero e uso da língua; em Educação Digital/Robótica, lógica, sequências, testes e depuração em situações concretas. O mesmo princípio vale para qualquer componente curricular.',
+    '- Se o conteúdo for gramatical (como Present Perfect), trabalhe o significado e o uso em contexto — experiência de vida, resultado presente, ação recente, período não terminado, ever/never/already/yet/just/for/since quando pertinentes — e não só a morfologia (have/has + particípio). As alternativas também devem usar a estrutura trabalhada sempre que pertinente, para o aluno continuar exposto a ela ao comparar opções.',
+    '- Alternativas incorretas com intencionalidade pedagógica: baseie os distratores em erros frequentes, interpretações equivocadas e dificuldades reais; inclua opções possíveis na forma, mas inadequadas ao significado, à situação ou às pistas. Evite ambiguidade, erros involuntários, respostas previsíveis, “todas as anteriores” e opções evidentemente absurdas.',
+    '- Feedback como intervenção pedagógica: cada explanation deve ser breve (1 ou 2 frases), acessível e capaz de dizer por que a resposta está certa, esclarecer o equívoco mais provável, reforçar o conteúdo principal ligando forma, significado e contexto, e acrescentar um pequeno conhecimento quando pertinente — sem travar o ritmo do jogo nem virar uma aula longa.',
+    '- Antes de responder, faça uma autorrevisão silenciosa do conjunto: alinhamento ao alvo, coerência com o contexto, diversidade metodológica perto da distribuição, adequação ao nível, correção conceitual/factual/linguística, clareza, ausência de ambiguidade, qualidade das alternativas e dos feedbacks, progressão cognitiva, repetições e potencial real de aprendizagem. Corrija o que não passar.'
+  );
+
+  if (input.content && input.topic) {
     const minContentQuestions = Math.ceil(input.count * 0.75);
     const maxOtherQuestions = input.count - minContentQuestions;
-    // Forma isolada é consolidação, não o método: no máximo cerca de
-    // 1/4 da partida (10 perguntas -> no máximo 2 só de forma).
-    const maxFormOnlyQuestions = Math.max(1, Math.floor(input.count / 4));
-    const minMeaningUseQuestions = Math.max(
-      1,
-      minContentQuestions - maxFormOnlyQuestions
-    );
     lines.push(
-      '',
-      'Prioridade pedagógica obrigatória — assimilação contextualizada:',
-      '- O conteúdo principal é o alvo da lição: pelo menos ' + minContentQuestions + ' das ' + input.count +
-        ' perguntas devem avaliar diretamente esse conteúdo. Para acertar, o aluno precisa compreender/aplicar o conteúdo — não apenas lembrar um fato do cenário.',
-      '- O conteúdo deve ser aprendido por assimilação contextualizada: exposição e uso em situações significativas, com práticas variadas de significado e uso. Não reduza a lição a decorar uma regra, definição, fórmula ou forma isolada.',
-      '- Organize as perguntas, na ordem do JSON, como uma mini-sequência de aprendizagem com dificuldade crescente suave: (1) exposição/compreensão em contexto — mini-situações e frases/exemplos completos e corretos para entender o que o conteúdo comunica ou como ele funciona; (2) percepção/contraste (noticing) — o que muda no significado, nas pistas do contexto ou no resultado quando o conteúdo muda; (3) uso guiado — aplicar o conteúdo em situações novas e significativas; (4) só então alguma prática de forma, preferencialmente na segunda metade, como consolidação.',
-      '- Limite de forma isolada: no máximo ' + maxFormOnlyQuestions + ' das ' + input.count +
-        ' perguntas podem ser só de forma/erro isolado (por exemplo, escolher apenas entre has/have + particípio, corrigir um erro gramatical solto, repetir uma definição ou aplicar uma fórmula sem situação). Essas perguntas são bem-vindas como parte da prática, mas não podem dominar nem ser a única metodologia.',
-      '- Maioria de significado/uso: pelo menos ' + minMeaningUseQuestions + ' das perguntas de conteúdo devem ser tarefas contextualizadas de significado/uso, em que entender a situação e a intenção é necessário para acertar — não basta reconhecer a forma correta.',
-      '- Varie as tarefas dentro de múltipla escolha e verdadeiro/falso, conforme o conteúdo pedir: interpretar o que uma frase/situação comunica; escolher a frase/exemplo adequado para uma situação ou objetivo; completar um diálogo ou mini-texto com a opção que faz sentido no contexto; relacionar uma ideia ao exemplo certo; identificar a pista/marcador de contexto; julgar verdadeiro/falso sobre o significado de uma frase; escolher uma continuação coerente; transformar uma ideia escolhendo entre frases/exemplos completos; aplicar o conceito numa situação nova.',
-      '- Se o conteúdo for gramatical (como Present Perfect), trabalhe primeiro o significado e o uso em contexto — por exemplo, experiência de vida, resultado presente, ação recente e período não terminado, com ever/never/already/yet/just/for/since quando pertinentes — e não só a morfologia (have/has + particípio). Para outros conteúdos (vocabulário, frações, ciências etc.), use exemplos e contraexemplos significativos e aplicação em situações, não só definição/fórmula isolada.',
-      '- As alternativas erradas devem incluir distratores de significado: opções possíveis na forma, mas inadequadas à situação, à intenção ou às pistas do contexto, para o aluno precisar entender o contexto. Também pode haver erros típicos de forma/conceito (como “has went” ou uma concepção equivocada frequente), sem transformar todos os distratores em erro de forma.',
-      '- Cada explicação deve conectar forma + significado + contexto em 1 ou 2 frases: o que a frase/exemplo comunica naquela situação e por que esse conteúdo/estrutura serve para isso. Mesmo numa pergunta de forma, explique também o sentido, não só a regra.',
-      '- Evite repetir o mesmo molde (por exemplo, várias lacunas idênticas só trocando o verbo ou o número). Varie sujeitos, situações e tipos de tarefa, mas reaproveite vocabulário, personagens/situações e ideias ao longo da partida para criar familiaridade e favorecer a assimilação.'
+      '- Relação tema x conteúdo: o tema é o cenário significativo e o conteúdo é o alvo. Pelo menos ' +
+        minContentQuestions + ' das ' + input.count +
+        ' perguntas devem desenvolver diretamente o conteúdo principal dentro do tema; no máximo ' +
+        maxOtherQuestions + ' pode(m) avaliar principalmente um fato do tema e, mesmo essa(s), deve(m) reforçar o conteúdo na formulação, nas alternativas ou no feedback. Não vire um quiz de fatos do tema com o conteúdo enfeitando as frases.'
     );
-    if (input.topic) {
-      lines.push(
-        '- Use o tema como cenário: situações, vocabulário e exemplos do tema devem servir para praticar o conteúdo principal. Não transforme a partida num quiz de fatos sobre o tema com o conteúdo apenas enfeitando as frases.',
-        '- No máximo ' + maxOtherQuestions + ' pergunta(s) pode(m) avaliar principalmente um fato do tema; mesmo essa(s), quando possível, deve(m) reforçar o conteúdo principal na formulação ou na explicação.'
-      );
-    } else {
-      lines.push(
-        '- Nenhum tema foi informado: use contextos variados, familiares e adequados à turma para praticar o conteúdo principal, sem depender de um único cenário.'
-      );
-    }
+  } else if (input.content) {
+    lines.push(
+      '- Nenhum tema foi informado: use contextos variados, familiares e adequados à turma para desenvolver o conteúdo principal, sem depender de um único cenário.'
+    );
   } else if (input.topic) {
     lines.push(
-      '- Como nenhum conteúdo principal separado foi informado, avalie a compreensão do tema da atividade, variando aspectos e exemplos em vez de repetir o mesmo fato.'
+      '- Nenhum conteúdo principal separado foi informado: trate a compreensão do tema como alvo de aprendizagem, com a mesma diversidade metodológica e progressão, variando aspectos e exemplos em vez de repetir o mesmo fato.'
     );
   }
 
@@ -288,9 +365,12 @@ function buildPrompt(input, sources) {
   lines.push(
     '',
     'Responda SOMENTE com JSON válido, sem markdown e sem texto fora do JSON, neste formato:',
-    '{"questions":[{"question":"...","type":"multiple","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."},' +
-      '{"question":"...","type":"boolean","options":["Verdadeiro","Falso"],"correctIndex":0,"explanation":"..."}]}',
-    'correctIndex é o índice (começando em 0) da alternativa correta em options.'
+    '{"questions":[{"question":"...","type":"multiple","category":"compreensao_contextualizada","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."},' +
+      '{"question":"...","type":"boolean","category":"padroes_inferencia","options":["Verdadeiro","Falso"],"correctIndex":0,"explanation":"..."}]}',
+    'correctIndex é o índice (começando em 0) da alternativa correta em options.',
+    'category é um metadado interno obrigatório de cada pergunta e deve ser exatamente um destes valores: ' +
+      PEDAGOGICAL_CATEGORIES.map((c) => '"' + c.id + '"').join(', ') +
+      '. Classifique pela intenção pedagógica principal da pergunta, sem mencionar a categoria no texto da questão.'
   );
 
   return lines.join('\n');
@@ -331,7 +411,7 @@ function pickProvider(keys) {
 }
 
 /* Chamada estilo OpenAI (chat/completions), usada por OpenAI e Meta. */
-async function callChatCompletions({ provider, url, apiKey, model, prompt, jsonMode }) {
+async function callChatCompletions({ provider, url, apiKey, model, prompt, jsonMode, timeoutMs }) {
   const body = {
     model,
     temperature: 0.7,
@@ -348,7 +428,7 @@ async function callChatCompletions({ provider, url, apiKey, model, prompt, jsonM
       Authorization: 'Bearer ' + apiKey
     },
     body: JSON.stringify(body)
-  }, MODEL_TIMEOUT_MS);
+  }, timeoutMs || MODEL_TIMEOUT_MS);
   if (!response.ok) throw providerError(response.status);
   const data = await response.json();
   const text = data && data.choices && data.choices[0] && data.choices[0].message
@@ -357,14 +437,15 @@ async function callChatCompletions({ provider, url, apiKey, model, prompt, jsonM
   return { provider, model, text: typeof text === 'string' ? text : '' };
 }
 
-async function callOpenAI(prompt, apiKey) {
+async function callOpenAI(prompt, apiKey, timeoutMs) {
   return callChatCompletions({
     provider: 'openai',
     url: 'https://api.openai.com/v1/chat/completions',
     apiKey,
     model: cleanText(process.env.OPENAI_MODEL, 80) || 'gpt-4o-mini',
     prompt,
-    jsonMode: true
+    jsonMode: true,
+    timeoutMs
   });
 }
 
@@ -377,18 +458,19 @@ async function callOpenAI(prompt, apiKey) {
  * ser usado para treino. Sem response_format: o prompt já pede JSON
  * puro e o parser abaixo valida/normaliza a resposta.
  */
-async function callMeta(prompt, apiKey) {
+async function callMeta(prompt, apiKey, timeoutMs) {
   return callChatCompletions({
     provider: 'meta',
     url: 'https://api.meta.ai/v1/chat/completions',
     apiKey,
     model: cleanText(process.env.MUSE_MODEL, 80) || 'muse-spark-1.3',
     prompt,
-    jsonMode: false
+    jsonMode: false,
+    timeoutMs
   });
 }
 
-async function callGemini(prompt, apiKey) {
+async function callGemini(prompt, apiKey, timeoutMs) {
   const model = cleanText(process.env.GEMINI_MODEL, 80) || 'gemini-2.5-flash';
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':generateContent';
@@ -405,7 +487,7 @@ async function callGemini(prompt, apiKey) {
         responseMimeType: 'application/json'
       }
     })
-  }, MODEL_TIMEOUT_MS);
+  }, timeoutMs || MODEL_TIMEOUT_MS);
   if (!response.ok) throw providerError(response.status);
   const data = await response.json();
   const parts = data && data.candidates && data.candidates[0] &&
@@ -420,6 +502,12 @@ function providerError(status) {
   const err = new Error('provider error');
   err.providerStatus = status;
   return err;
+}
+
+function callProvider(provider, prompt, keys, timeoutMs) {
+  if (provider === 'meta') return callMeta(prompt, keys.meta, timeoutMs);
+  if (provider === 'openai') return callOpenAI(prompt, keys.openai, timeoutMs);
+  return callGemini(prompt, keys.gemini, timeoutMs);
 }
 
 /* ---------------- validação/normalização ---------------- */
@@ -456,18 +544,54 @@ function resolveCorrectIndex(raw, options) {
   return -1;
 }
 
+/*
+ * Categoria pedagógica interna: preservada quando válida (aceita
+ * variações de acento/espaço e alguns rótulos em português) e
+ * omitida quando ausente/inválida — partidas salvas antigas e
+ * bancos de planilha/upload, que não têm categoria, seguem válidos.
+ */
+function normalizeCategory(rawCategory) {
+  if (typeof rawCategory !== 'string') return '';
+  const key = rawCategory
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (CATEGORY_IDS.has(key)) return key;
+  const aliases = {
+    compreensao: 'compreensao_contextualizada',
+    compreensao_em_contexto: 'compreensao_contextualizada',
+    forma_significado: 'forma_significado_funcao',
+    associacao_forma_significado_funcao: 'forma_significado_funcao',
+    aplicacao: 'aplicacao_comunicativa',
+    aplicacao_em_situacao: 'aplicacao_comunicativa',
+    situacoes_comunicativas: 'aplicacao_comunicativa',
+    padroes: 'padroes_inferencia',
+    inferencia: 'padroes_inferencia',
+    descoberta_de_padroes: 'padroes_inferencia',
+    verificacao: 'verificacao_explicita',
+    regra_explicita: 'verificacao_explicita',
+    forma_isolada: 'verificacao_explicita'
+  };
+  return aliases[key] || '';
+}
+
 function normalizeQuestion(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const question = cleanText(raw.question, 320);
   if (question.length < 3) return null;
   const explanation = cleanText(raw.explanation, 500);
+  const category = normalizeCategory(raw.category ?? raw.categoria);
   const type = raw.type === 'boolean' ? 'boolean' : 'multiple';
+  const base = { question, type, explanation };
+  if (category) base.category = category;
 
   if (type === 'boolean') {
     const options = ['Verdadeiro', 'Falso'];
     const correctIndex = resolveCorrectIndex(raw, options);
     if (correctIndex === -1) return null;
-    return { question, type, options, correctIndex, explanation };
+    return { ...base, options, correctIndex };
   }
 
   if (!Array.isArray(raw.options)) return null;
@@ -477,7 +601,7 @@ function normalizeQuestion(raw) {
   if (unique.size !== options.length) return null;
   const correctIndex = resolveCorrectIndex(raw, options);
   if (correctIndex === -1) return null;
-  return { question, type, options, correctIndex, explanation };
+  return { ...base, options, correctIndex };
 }
 
 function normalizeQuestions(parsed, requestedCount) {
@@ -496,7 +620,193 @@ function normalizeQuestions(parsed, requestedCount) {
   return questions;
 }
 
+/* ------------- controle de qualidade pedagógica ------------- */
+
+/*
+ * Verificação estrutural/pedagógica do conjunto gerado. Não é uma
+ * verificação factual perfeita: ela detecta problemas objetivos
+ * (quantidade, repetições, alternativas problemáticas, explicações
+ * fracas, diversidade metodológica fora do alvo) e, se houver
+ * problema importante, o handler pede UMA rodada de reparo ao
+ * mesmo provedor. A correção conceitual continua dependendo da
+ * autorrevisão pedida no prompt, das fontes (quando houver) e da
+ * revisão do professor.
+ */
+function normalizedWords(text) {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+}
+
+function questionSimilarity(a, b) {
+  const setA = new Set(normalizedWords(a));
+  const setB = new Set(normalizedWords(b));
+  if (!setA.size || !setB.size) return 0;
+  let common = 0;
+  for (const word of setA) if (setB.has(word)) common += 1;
+  return common / Math.max(setA.size, setB.size);
+}
+
+function categoryCounts(questions) {
+  const counts = {};
+  for (const category of PEDAGOGICAL_CATEGORIES) counts[category.id] = 0;
+  for (const q of questions) {
+    if (q.category && CATEGORY_IDS.has(q.category)) counts[q.category] += 1;
+  }
+  return counts;
+}
+
+function assessQuestions(questions, input) {
+  const issues = [];
+  let penalty = 0;
+  const count = questions.length;
+  const targets = categoryTargets(input.count);
+  const counts = categoryCounts(questions);
+  const categorized = Object.values(counts).reduce((sum, value) => sum + value, 0);
+
+  if (count < input.count) {
+    issues.push('foram entregues ' + count + ' perguntas válidas, mas foram pedidas ' + input.count);
+    penalty += 4 + (input.count - count);
+  }
+
+  let nearDuplicates = 0;
+  for (let i = 0; i < count; i += 1) {
+    for (let j = i + 1; j < count; j += 1) {
+      if (questionSimilarity(questions[i].question, questions[j].question) >= 0.85) {
+        nearDuplicates += 1;
+      }
+    }
+  }
+  if (nearDuplicates) {
+    issues.push('há ' + nearDuplicates + ' par(es) de perguntas repetidas ou quase idênticas');
+    penalty += nearDuplicates * 3;
+  }
+
+  let weakExplanations = 0;
+  let problematicOptions = 0;
+  for (const q of questions) {
+    const words = normalizedWords(q.explanation).length;
+    if (!q.explanation || q.explanation.length < 25 || words < 4) weakExplanations += 1;
+    const normalizedOptions = q.options.map((o) => normalizedWords(o).join(' '));
+    if (new Set(normalizedOptions).size !== normalizedOptions.length) problematicOptions += 1;
+    if (q.options.some((o) => /todas as (anteriores|alternativas)|nenhuma das anteriores/i.test(o))) {
+      problematicOptions += 1;
+    }
+  }
+  if (weakExplanations) {
+    issues.push(weakExplanations + ' explicação(ões) ausente(s) ou fraca(s) demais para funcionar como feedback pedagógico');
+    penalty += weakExplanations * 2;
+  }
+  if (problematicOptions) {
+    issues.push('há alternativas duplicadas ou do tipo “todas/nenhuma das anteriores”');
+    penalty += problematicOptions * 3;
+  }
+
+  if (count >= 8) {
+    const correctPositions = new Set(questions.map((q) => q.correctIndex));
+    if (correctPositions.size === 1) {
+      issues.push('a resposta certa está sempre na mesma posição das alternativas');
+      penalty += 3;
+    }
+  }
+
+  if (count >= 4) {
+    if (categorized < Math.ceil(count * 0.8)) {
+      issues.push('faltam categorias pedagógicas válidas em parte das perguntas (' + categorized + ' de ' + count + ' classificadas)');
+      penalty += 4;
+    }
+    if (counts.compreensao_contextualizada === 0) {
+      issues.push('não há nenhuma pergunta de compreensão contextualizada');
+      penalty += 5;
+    }
+    const explicitCeiling = Math.max(targets.verificacao_explicita + 1, Math.ceil(input.count * 0.2));
+    if (counts.verificacao_explicita > explicitCeiling) {
+      issues.push('verificação explícita dominando: ' + counts.verificacao_explicita +
+        ' perguntas (alvo ' + targets.verificacao_explicita + ', teto flexível ' + explicitCeiling + ')');
+      penalty += 5 + (counts.verificacao_explicita - explicitCeiling);
+    }
+    const presentCategories = Object.values(counts).filter((value) => value > 0).length;
+    if (input.count >= 10 && presentCategories < 4) {
+      issues.push('diversidade metodológica baixa: só ' + presentCategories + ' categorias presentes');
+      penalty += 4;
+    }
+    const deviation = PEDAGOGICAL_CATEGORIES.reduce(
+      (sum, category) => sum + Math.abs(counts[category.id] - targets[category.id]),
+      0
+    );
+    const deviationLimit = Math.max(4, Math.ceil(input.count * 0.6));
+    if (deviation > deviationLimit) {
+      issues.push('distribuição de categorias longe do alvo pedagógico (desvio ' + deviation +
+        '; alvo ' + PEDAGOGICAL_CATEGORIES.map((c) => c.id + '=' + targets[c.id]).join(', ') + ')');
+      penalty += Math.ceil(deviation / 2);
+    }
+    // Progressão: verificação explícita concentrada no começo enfraquece
+    // a exposição inicial; é um problema menor, mas entra no reparo
+    // se ele já for necessário por outro motivo.
+    const firstThird = Math.max(1, Math.floor(count / 3));
+    const earlyExplicit = questions
+      .slice(0, firstThird)
+      .filter((q) => q.category === 'verificacao_explicita').length;
+    if (earlyExplicit >= 2) {
+      issues.push('verificação explícita concentrada logo no início, antes da exposição/compreensão');
+      penalty += 2;
+    }
+  }
+
+  return { issues, penalty, counts, targets };
+}
+
+function buildRepairPrompt(input, questions, assessment) {
+  const targets = assessment.targets;
+  return [
+    'Você é um revisor pedagógico de uma partida de jogo educacional. A primeira versão das perguntas reprovou no controle de qualidade pelos motivos abaixo. Devolva o conjunto COMPLETO corrigido, mantendo o que já está bom e reescrevendo o que for necessário.',
+    '',
+    input.topic ? 'Tema da atividade (contexto): ' + input.topic : '',
+    input.content ? 'Conteúdo principal (alvo de aprendizagem): ' + input.content : '',
+    'Turma/faixa etária: ' + input.grade,
+    'Dificuldade: ' + DIFFICULTY_LABEL[input.difficulty],
+    'Quantidade de perguntas: exatamente ' + input.count,
+    '',
+    'Problemas detectados:',
+    ...assessment.issues.map((issue) => '- ' + issue),
+    '',
+    'Distribuição pedagógica alvo (categorias internas, sem mostrar terminologia técnica aos estudantes):',
+    ...PEDAGOGICAL_CATEGORIES.map((category) =>
+      '- ' + targets[category.id] + ' de ' + input.count + ' — category "' + category.id +
+      '" (' + category.label + '): ' + category.guidance + '.'),
+    '',
+    'Exigências da versão corrigida:',
+    '- Princípio norteador: o estudante não precisa saber tudo para jogar; ele também aprende jogando. Assimilação contextualizada, com exposição recorrente, associação forma-significado, descoberta de padrões, aplicação em situações e avaliação formativa.',
+    '- Progressão cognitiva na ordem das perguntas: familiarização/exposição, reconhecimento, compreensão, associação/interpretação, inferência/padrões, aplicação, consolidação/transferência. Verificação explícita é minoria e preferencialmente na segunda metade.',
+    '- O conteúdo-alvo aparece intencionalmente em enunciados, mini-textos, diálogos, situações, alternativas e feedbacks — nunca só como decoração.',
+    '- Distratores baseados em erros e interpretações equivocadas reais; sem ambiguidade, sem alternativas absurdas ou duplicadas, sem “todas/nenhuma das anteriores”, sem repetir perguntas ou moldes.',
+    '- Cada explanation é feedback breve e acessível: por que a resposta está certa, qual equívoco provável ela esclarece e como forma, significado e contexto se ligam.',
+    '- Adapte as estratégias à disciplina e à natureza do conteúdo; não apenas troque palavras em modelos fixos.',
+    '- Português brasileiro; se o conteúdo envolver outro idioma, textos nesse idioma e explicações em português.',
+    '- Misture múltipla escolha (4 alternativas) e verdadeiro/falso, com uma única resposta defensável por pergunta.',
+    '',
+    'Perguntas da primeira versão (JSON):',
+    JSON.stringify({ questions }),
+    '',
+    'Responda SOMENTE com JSON válido, sem markdown, no formato:',
+    '{"questions":[{"question":"...","type":"multiple","category":"compreensao_contextualizada","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."}]}',
+    'category deve ser exatamente um destes valores: ' +
+      PEDAGOGICAL_CATEGORIES.map((c) => '"' + c.id + '"').join(', ') + '.'
+  ].filter(Boolean).join('\n');
+}
+
 /* ---------------- handler ---------------- */
+
+// Orçamento total da geração (busca + modelo + eventual reparo),
+// abaixo do timeout de 75s do navegador. O reparo só acontece se
+// ainda houver tempo razoável; senão, entrega o conjunto original.
+const GENERATION_BUDGET_MS = 68000;
+const MIN_REPAIR_TIME_MS = 8000;
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
@@ -529,16 +839,18 @@ export default async function handler(req, res) {
     );
   }
 
+  const startedAt = Date.now();
+  const remainingMs = () => GENERATION_BUDGET_MS - (Date.now() - startedAt);
+
   const sources = await searchSources(input);
   const prompt = buildPrompt(input, sources);
 
   let result;
   try {
-    result = provider === 'meta'
-      ? await callMeta(prompt, keys.meta)
-      : provider === 'openai'
-        ? await callOpenAI(prompt, keys.openai)
-        : await callGemini(prompt, keys.gemini);
+    result = await callProvider(
+      provider, prompt, keys,
+      Math.max(5000, Math.min(MODEL_TIMEOUT_MS, remainingMs()))
+    );
   } catch (err) {
     if (err && err.name === 'AbortError') {
       return sendError(res, 504, 'AI_TIMEOUT', 'A IA demorou demais para responder. Tente de novo em instantes.');
@@ -550,8 +862,47 @@ export default async function handler(req, res) {
     );
   }
 
-  const questions = normalizeQuestions(parseModelJson(result.text), input.count);
+  let questions = normalizeQuestions(parseModelJson(result.text), input.count);
   const minimum = Math.max(4, Math.ceil(input.count / 2));
+  let assessment = assessQuestions(questions, input);
+  let repaired = false;
+
+  /*
+   * Controle de qualidade: uma única rodada de reparo, só quando há
+   * problema objetivo importante (conjunto incompleto, diversidade
+   * muito fora do alvo, repetições, explicações fracas etc.) e tempo
+   * suficiente. Se o reparo falhar ou não melhorar, fica o conjunto
+   * original válido — o reparo nunca derruba uma partida jogável.
+   */
+  const needsRepair = questions.length < minimum || assessment.penalty >= 5;
+  if (needsRepair && remainingMs() >= MIN_REPAIR_TIME_MS) {
+    try {
+      const repairResult = await callProvider(
+        provider,
+        buildRepairPrompt(input, questions, assessment),
+        keys,
+        Math.max(5000, Math.min(MODEL_TIMEOUT_MS, remainingMs()))
+      );
+      const repairedQuestions = normalizeQuestions(
+        parseModelJson(repairResult.text), input.count
+      );
+      const repairedAssessment = assessQuestions(repairedQuestions, input);
+      const improves =
+        repairedQuestions.length >= minimum &&
+        (questions.length < minimum ||
+          repairedAssessment.penalty < assessment.penalty ||
+          (repairedAssessment.penalty === assessment.penalty &&
+            repairedQuestions.length > questions.length));
+      if (improves) {
+        questions = repairedQuestions;
+        assessment = repairedAssessment;
+        repaired = true;
+      }
+    } catch (err) {
+      // Reparo é opcional: mantém o conjunto original.
+    }
+  }
+
   if (questions.length < minimum) {
     return sendError(
       res, 502, 'AI_BAD_RESPONSE',
@@ -568,6 +919,13 @@ export default async function handler(req, res) {
     difficulty: input.difficulty,
     provider: result.provider,
     searched: sources.length > 0,
+    // Metadados para o professor/sistema (não aparecem ao estudante
+    // durante a partida): se houve reparo e como ficou a diversidade.
+    quality: {
+      repaired,
+      categories: assessment.counts,
+      categoryTargets: assessment.targets
+    },
     // Só devolve fontes reais da busca; nunca URLs inventadas pelo modelo.
     sources: sources.map(({ title, url }) => ({ title, url })),
     questions

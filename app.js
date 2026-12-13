@@ -623,6 +623,15 @@ function normalizeDifficulty(value) {
   return 'media'; // 'media'/'medio' e qualquer outro valor
 }
 
+/* Rótulos amigáveis das categorias pedagógicas (revisão do professor). */
+const PEDAGOGICAL_CATEGORY_LABELS = {
+  compreensao_contextualizada: 'Compreensão em contexto',
+  forma_significado_funcao: 'Forma, significado e função',
+  aplicacao_comunicativa: 'Aplicação em situação',
+  padroes_inferencia: 'Padrões e inferência',
+  verificacao_explicita: 'Verificação explícita'
+};
+
 function validateQuestion(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const question = String(raw.question || '').trim();
@@ -641,13 +650,20 @@ function validateQuestion(raw) {
     const seen = new Set(options.map(normalizeKey));
     if (seen.size !== options.length) return null;
   }
-  return {
+  const validated = {
     question,
     type,
     options,
     correctIndex,
     explanation: String(raw.explanation || '').trim().slice(0, 600)
   };
+  // Categoria pedagógica interna das partidas geradas por IA
+  // (metadado para a revisão do professor). Bancos antigos, de
+  // planilha ou de arquivo não têm categoria e jogam igual.
+  if (PEDAGOGICAL_CATEGORY_LABELS[raw.category]) {
+    validated.category = raw.category;
+  }
+  return validated;
 }
 
 /*
@@ -2512,7 +2528,13 @@ function setSheetStatus(text, kind) {
 
 function playBank(bank) {
   const cfg = readSetup();
-  const questions = shuffle(bank.questions).slice(0, Math.min(cfg.count, bank.questions.length));
+  // Partidas geradas por IA têm progressão pedagógica planejada
+  // (exposição -> compreensão -> padrões -> aplicação -> consolidação),
+  // então a ordem é preservada ao rejogar. Bancos prontos, de
+  // planilha ou de arquivo continuam embaralhando como antes.
+  // As alternativas seguem embaralhadas por lado em todos os casos.
+  const ordered = bank.origin === 'ia' ? bank.questions.slice() : shuffle(bank.questions);
+  const questions = ordered.slice(0, Math.min(cfg.count, bank.questions.length));
   const notice = bank.questions.length < cfg.count
     ? 'Este banco tem ' + bank.questions.length + ' perguntas, menos que as ' + cfg.count + ' escolhidas — a partida usa todas.'
     : '';
@@ -3595,6 +3617,15 @@ function renderReview() {
     statusEl.textContent = status;
 
     li.append(question, answerEl, explanation, statusEl);
+    // Categoria pedagógica só na revisão do professor e só quando a
+    // pergunta gerada por IA a tiver; nunca durante a partida.
+    const categoryLabel = PEDAGOGICAL_CATEGORY_LABELS[q.category];
+    if (categoryLabel) {
+      const categoryEl = document.createElement('span');
+      categoryEl.className = 'review-e review-category';
+      categoryEl.textContent = 'Tipo de prática: ' + categoryLabel + '.';
+      li.appendChild(categoryEl);
+    }
     els.reviewList.appendChild(li);
   });
 

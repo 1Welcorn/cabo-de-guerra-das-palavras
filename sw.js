@@ -15,7 +15,7 @@
  *   (Google Sheets). O banco baixado da planilha é salvo explicitamente
  *   pelo app em localStorage, não aqui.
  */
-const CACHE_VERSION = 'v12-assimilacao-contextualizada-1';
+const CACHE_VERSION = 'v13-arquitetura-pedagogica-1';
 const CACHE_NAME = 'cabo-de-guerra-' + CACHE_VERSION;
 const APP_SHELL = [
   './',

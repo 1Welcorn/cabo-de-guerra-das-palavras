@@ -11,26 +11,56 @@ Não precisa instalar nada para os alunos: é só abrir o link público do deplo
 
 ### Tema x conteúdo principal
 
-- **Tema da atividade** = o cenário/contexto da lição. Ex.: **Sistema Solar**.
-- **Conteúdo principal** = o alvo de aprendizagem, o que as perguntas ensinam e testam de verdade. Ex.: **Present Perfect**.
+- **Tema da atividade** = o universo/contexto significativo da lição. Ex.: **Sistema Solar**.
+- **Conteúdo principal** = o conhecimento ou habilidade a desenvolver. Ex.: **Present Perfect**.
 
-Com **Sistema Solar + Present Perfect**, as perguntas usam planetas, astronautas e missões espaciais como cenário para aprender o Present Perfect por **assimilação contextualizada**: exposição e uso em situações significativas, com práticas variadas de significado e uso — não só escolher entre “has discovered” e “have discovered”. Pelo menos 3/4 das perguntas avaliam diretamente o conteúdo no contexto do tema, e a maioria delas é de significado/uso; questões só de forma/erro isolado entram como consolidação, no máximo cerca de 1/4 da partida. Não vira um quiz de fatos sobre o Sistema Solar com o conteúdo só enfeitando, nem uma lista de lacunas gramaticais idênticas.
-
-A partida segue uma mini-progressão: primeiro compreender o conteúdo em frases/situações completas do tema, depois perceber contrastes e pistas de contexto, depois usar o conteúdo em situações novas e só então alguma prática de forma. As explicações conectam **forma + significado + contexto** (“o que a frase comunica aqui e por que essa estrutura serve para isso”).
-
-Exemplos de tipos de pergunta para **Sistema Solar + Present Perfect**:
-
-- **Significado:** “A astronauta diz: *‘I have never walked on the Moon.’* O que ela comunica?” — que, até hoje, ela nunca caminhou na Lua (experiência de vida com *never*).
-- **Uso em situação:** “Você quer saber se um colega já viu um eclipse alguma vez na vida. Qual pergunta combina com essa intenção?” — *“Have you ever seen an eclipse?”*
-- **Forma (consolidação):** “*Scientists ___ a new exoplanet this year.*” — *have discovered* (have/has + particípio; “this year” é um período ainda não terminado).
+Com **Sistema Solar + Present Perfect**, planetas, astronautas e missões espaciais são o cenário por meio do qual o estudante tem contato com o Present Perfect. Não vira um quiz de fatos sobre o Sistema Solar com o conteúdo só enfeitando, nem uma lista de lacunas gramaticais idênticas (“has discovered” x “have discovered”).
 
 Dá para preencher de três jeitos:
 
 - **Os dois** (tema + conteúdo): o conteúdo é o alvo; o tema é o cenário.
-- **Só o tema**: como antes, as perguntas avaliam a compreensão do tema.
-- **Só o conteúdo**: as perguntas praticam o conteúdo em contextos variados e adequados à turma, sem um cenário fixo.
+- **Só o tema**: a compreensão do tema vira o alvo, com a mesma diversidade metodológica.
+- **Só o conteúdo**: o conteúdo é praticado em contextos variados e adequados à turma, sem um cenário fixo.
 
 O título da partida e do banco salvo combina os dois (ex.: **“Sistema Solar — Present Perfect”**), e o tema e o conteúdo digitados ficam guardados como rascunho neste aparelho.
+
+### Arquitetura pedagógica da geração com IA
+
+**Princípio norteador: o estudante não deve precisar saber tudo para jogar; ele também deve ter a oportunidade de aprender jogando.** A partida é um ambiente gamificado de aprendizagem, prática, assimilação, consolidação e avaliação formativa — não apenas uma avaliação gamificada.
+
+Internamente, a geração é orientada por assimilação contextualizada: Focus on Form (foco na forma em contextos significativos), Input Flood (exposição recorrente ao conteúdo), Structured Input (associação forma-significado), aprendizagem implícita e indutiva, abordagem comunicativa, aprendizagem contextualizada e avaliação formativa. Essa terminologia orienta a IA; ela não aparece como conteúdo para os estudantes durante a partida.
+
+**Distribuição metodológica intencional** (referência flexível, adaptável à disciplina, ao conteúdo, ao nível e à quantidade de perguntas):
+
+| Categoria interna | Proporção | Em 10 perguntas | Em 20 perguntas |
+| --- | ---: | ---: | ---: |
+| Compreensão contextualizada | 35% | 4 | 7 |
+| Associação forma-significado-função | 25% | 3 | 5 |
+| Aplicação em situações comunicativas | 15% | 1 | 3 |
+| Identificação, inferência e descoberta de padrões | 15% | 1 | 3 |
+| Verificação explícita do conteúdo/regras | 10% | 1 | 2 |
+
+Em outras quantidades, o servidor converte as proporções em contagens concretas (por exemplo, 4 perguntas viram 1/1/1/1/0 e 12 viram 4/3/2/2/1). A verificação explícita é sempre a menor parte e, mesmo com adaptação, não deve passar de cerca de 20% da partida.
+
+Exemplos de diversidade para **Sistema Solar + Present Perfect** (referências metodológicas, não modelos repetidos mecanicamente):
+
+- **Compreensão contextualizada:** “*Scientists have discovered many exoplanets, but they haven't found evidence of life on these planets yet.* What haven't scientists found yet?” — o aluno compreende o texto enquanto é exposto naturalmente ao Present Perfect.
+- **Forma-significado-função:** “An astronaut says: *‘I have visited the Moon, but I haven't visited Mars yet.’* Which statement correctly describes the astronaut's experiences?” — as alternativas também usam a estrutura trabalhada.
+- **Descoberta de padrões:** comparar frases contextualizadas no Present Perfect e identificar semelhanças, funções ou relações de significado.
+- **Verificação explícita:** “*Scientists _____ a new planet.*” — identificar a estrutura adequada, como consolidação minoritária.
+
+A aprendizagem é planejada para acontecer **em toda a questão**: enunciados, mini-textos, diálogos, situações-problema, alternativas, explicações e exemplos complementares carregam o conteúdo intencionalmente. Os distratores partem de erros frequentes e interpretações equivocadas reais, evitando ambiguidade, respostas previsíveis e opções evidentemente absurdas. Questões de compreensão não usam o conteúdo apenas como decoração.
+
+**Progressão cognitiva:** as perguntas são organizadas em complexidade crescente — familiarização/exposição, reconhecimento, compreensão, associação/interpretação, inferência e descoberta de padrões, aplicação, consolidação e transferência para novos contextos. Quem sabe pouco aprende durante a experiência, e cada questão tem suporte contextual para funcionar sozinha. A ordem progressiva é respeitada na partida gerada e ao rejogar o banco salvo de IA (as alternativas continuam embaralhadas por lado); bancos prontos, de planilha ou de arquivo continuam embaralhando as perguntas como antes.
+
+**Feedback como intervenção pedagógica:** a explicação depois de cada rodada é breve e acessível, diz por que a resposta está certa, esclarece o equívoco mais provável, reforça o conteúdo ligando forma, significado e contexto e pode acrescentar um pequeno conhecimento — sem travar o ritmo do jogo.
+
+**Generalização entre disciplinas:** a mesma arquitetura vale para Matemática, Ciências, História, Geografia, Língua Portuguesa, Educação Digital, Robótica e demais componentes. A IA deve adaptar as estratégias à natureza do conhecimento (relações e resolução de problemas; observação e evidências; fontes, tempo e espaço; leitura e sentido; lógica e depuração etc.) e distinguir memorização, compreensão, interpretação, raciocínio, aplicação e resolução de problemas, em vez de só trocar palavras em modelos fixos.
+
+**Controle de qualidade antes da partida:** cada questão gerada recebe uma categoria pedagógica interna, e o servidor confere o conjunto: quantidade entregue, perguntas repetidas ou quase idênticas, alternativas duplicadas/problemáticas, explicações ausentes ou fracas, posição previsível da resposta certa e diversidade metodológica perto do alvo (compreensão presente, verificação explícita sem dominar). Se houver problema objetivo importante, o servidor pede **uma única rodada de reparo** ao mesmo provedor, enviando as perguntas e os problemas detectados; o conjunto reparado só substitui o original se melhorar, e se o reparo falhar a partida original válida é entregue. Isso significa custo potencial de uma segunda chamada ao modelo apenas quando a primeira versão reprova — partidas bem geradas custam uma chamada só. Na revisão final, o professor vê discretamente o “tipo de prática” de cada pergunta gerada por IA; durante a partida, nada disso aparece para os estudantes.
+
+**Limitações honestas:** esse controle é estrutural/pedagógico, somado à autorrevisão pedida ao modelo no prompt — não é uma verificação factual perfeita. Correção conceitual, factual e linguística continua podendo escapar, por isso vale o professor acompanhar a revisão final (e pular/encerrar se algo sair estranho). Com chave de busca configurada, as fontes exibidas são as reais da busca; sem ela, nenhuma fonte é inventada. Partidas salvas antigas e bancos de planilha/upload, que não têm categoria pedagógica, continuam abrindo e jogando normalmente.
+
 3. Divida a turma em dois times, em filas dos dois lados da lousa. Um aluno de cada time vem à frente por rodada.
 4. A **mesma pergunta** aparece dos dois lados, com as alternativas **embaralhadas em ordem diferente** para ninguém só copiar o colega.
 5. Quem acertar primeiro **puxa a corda** para o seu lado e pontua. Quem errar fica **travado por 3 segundos** naquele lado — o outro time continua jogando.
@@ -207,7 +237,7 @@ A partir daí, cada `git push` (ou commit pelo site) gera um novo deploy automat
 
 ### Custo da API
 
-A chave é sua e o uso é **pago por consumo** no provedor (Meta/OpenAI/Gemini e, se usar, Tavily/Brave): cada partida gerada consome uma chamada ao modelo — e uma busca, se configurada. A Meta Model API cobra por uso (sem faixa gratuita prometida aqui); o Gemini pode ter faixa gratuita conforme a conta e a região, e a OpenAI também cobra por uso — confira preços, créditos e limites atuais no painel do provedor antes de decidir, considere definir um limite de gasto mensal na conta e lembre que **rejogar partidas salvas não chama a IA** (custo zero). Quem tiver o link público pode gerar partidas e consumir sua chave — compartilhe o link só com quem deve usar, ou proteja o deploy nas configurações da Vercel se isso for uma preocupação.
+A chave é sua e o uso é **pago por consumo** no provedor (Meta/OpenAI/Gemini e, se usar, Tavily/Brave): cada partida gerada consome uma chamada ao modelo — e uma busca, se configurada. Se a primeira versão reprovar no controle de qualidade pedagógico, pode haver uma segunda chamada de reparo (no máximo uma, só nesse caso). A Meta Model API cobra por uso (sem faixa gratuita prometida aqui); o Gemini pode ter faixa gratuita conforme a conta e a região, e a OpenAI também cobra por uso — confira preços, créditos e limites atuais no painel do provedor antes de decidir, considere definir um limite de gasto mensal na conta e lembre que **rejogar partidas salvas não chama a IA** (custo zero). Quem tiver o link público pode gerar partidas e consumir sua chave — compartilhe o link só com quem deve usar, ou proteja o deploy nas configurações da Vercel se isso for uma preocupação.
 
 ## Rodar localmente
 
