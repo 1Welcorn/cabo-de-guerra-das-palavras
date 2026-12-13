@@ -1,0 +1,1 @@
+{"description":"Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e a IA gera as perguntas.","engines":{"node":">=18"},"name":"jogo-cabo-de-guerra","private":true,"scripts":{"dev":"npx vercel dev"},"type":"module","version":"1.0.0"}

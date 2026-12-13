@@ -1,0 +1,394 @@
+// Função serverless da Vercel: gera as perguntas do jogo.
+//
+// Como funciona:
+// 1. (Opcional) Se houver TAVILY_API_KEY ou BRAVE_SEARCH_API_KEY, busca
+//    fontes sobre o tema na web e passa trechos + URLs para o modelo.
+//    Sem chave de busca, o modelo gera a partir do próprio conhecimento
+//    e "sources" volta vazio — nenhuma URL é inventada.
+// 2. Gera as perguntas com OpenAI (se OPENAI_API_KEY existir) ou com
+//    Gemini (se GEMINI_API_KEY existir), nessa ordem de preferência.
+// 3. Valida e normaliza o JSON do modelo antes de devolver ao navegador.
+//
+// As chaves ficam só no servidor (variáveis de ambiente da Vercel) e
+// nunca são enviadas ao cliente. Sem nenhuma chave de IA, responde
+// 503 com código NO_AI_KEY e o frontend oferece o modo demonstração.
+
+const SEARCH_TIMEOUT_MS = 12000;
+const MODEL_TIMEOUT_MS = 45000;
+
+const DIFFICULTY_LABEL = {
+  facil: 'fácil (perguntas diretas, vocabulário simples)',
+  media: 'média (exige atenção e um pouco de raciocínio)',
+  dificil: 'difícil (desafiadora, mas justa para a turma indicada)'
+};
+
+function send(res, status, payload) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(payload));
+}
+
+function sendError(res, status, code, message) {
+  send(res, status, { ok: false, error: { code, message } });
+}
+
+async function readBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string' && req.body.trim()) {
+    return JSON.parse(req.body);
+  }
+  // Fallback: lê o corpo da requisição (fora da Vercel / testes locais).
+  if (typeof req.on === 'function') {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const text = Buffer.concat(chunks).toString('utf8').trim();
+    return text ? JSON.parse(text) : {};
+  }
+  return {};
+}
+
+function cleanText(value, maxLen) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
+function validateInput(body) {
+  if (!body || typeof body !== 'object') return { error: 'Envie os dados da partida em JSON.' };
+
+  const topic = cleanText(body.topic ?? body.subject, 120);
+  if (topic.length < 2) return { error: 'Informe o tema da aula (subject) com pelo menos 2 caracteres.' };
+
+  const grade = cleanText(body.grade, 60) || 'ensino fundamental';
+  const difficulty = ['facil', 'media', 'dificil'].includes(body.difficulty) ? body.difficulty : 'media';
+
+  const count = Number(body.count ?? 10);
+  if (!Number.isInteger(count) || count < 4 || count > 20) {
+    return { error: 'O número de perguntas deve ser um inteiro entre 4 e 20.' };
+  }
+
+  const timePerRound = Number(body.timePerRound ?? 30);
+  if (!Number.isFinite(timePerRound) || timePerRound < 10 || timePerRound > 120) {
+    return { error: 'O tempo por rodada deve ficar entre 10 e 120 segundos.' };
+  }
+
+  return { value: { topic, grade, difficulty, count, timePerRound } };
+}
+
+async function fetchWithTimeout(url, options, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* ---------------- busca de fontes (opcional) ---------------- */
+
+function sanitizeSource(title, url, snippet) {
+  const cleanUrl = cleanText(url, 500);
+  if (!/^https?:\/\//i.test(cleanUrl)) return null;
+  return {
+    title: cleanText(title, 160) || cleanUrl,
+    url: cleanUrl,
+    snippet: cleanText(snippet, 600)
+  };
+}
+
+async function searchTavily(query, apiKey) {
+  const response = await fetchWithTimeout('https://api.tavily.com/search', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + apiKey
+    },
+    body: JSON.stringify({
+      query,
+      search_depth: 'basic',
+      max_results: 5,
+      include_answer: false
+    })
+  }, SEARCH_TIMEOUT_MS);
+  if (!response.ok) throw new Error('search failed');
+  const data = await response.json();
+  const results = Array.isArray(data.results) ? data.results : [];
+  return results
+    .map((r) => sanitizeSource(r.title, r.url, r.content))
+    .filter(Boolean)
+    .slice(0, 5);
+}
+
+async function searchBrave(query, apiKey) {
+  const url = 'https://api.search.brave.com/res/v1/web/search?q=' +
+    encodeURIComponent(query) + '&count=5&search_lang=pt-br';
+  const response = await fetchWithTimeout(url, {
+    headers: {
+      Accept: 'application/json',
+      'X-Subscription-Token': apiKey
+    }
+  }, SEARCH_TIMEOUT_MS);
+  if (!response.ok) throw new Error('search failed');
+  const data = await response.json();
+  const results = data && data.web && Array.isArray(data.web.results) ? data.web.results : [];
+  return results
+    .map((r) => sanitizeSource(r.title, r.url, r.description))
+    .filter(Boolean)
+    .slice(0, 5);
+}
+
+async function searchSources(topic, grade) {
+  const query = topic + ' conteúdo educacional ' + grade;
+  try {
+    if (process.env.TAVILY_API_KEY) return await searchTavily(query, process.env.TAVILY_API_KEY);
+    if (process.env.BRAVE_SEARCH_API_KEY) return await searchBrave(query, process.env.BRAVE_SEARCH_API_KEY);
+  } catch (err) {
+    // Busca é opcional: se falhar, gera sem fontes em vez de quebrar o jogo.
+    return [];
+  }
+  return [];
+}
+
+/* ---------------- prompt e provedores de IA ---------------- */
+
+function buildPrompt(input, sources) {
+  const booleanCount = input.count >= 8 ? Math.max(2, Math.round(input.count / 4)) : 1;
+  const lines = [
+    'Você é um professor criando perguntas para um jogo educacional de cabo de guerra em sala de aula.',
+    '',
+    'Tema da aula: ' + input.topic,
+    'Turma/faixa etária: ' + input.grade,
+    'Dificuldade: ' + DIFFICULTY_LABEL[input.difficulty],
+    'Quantidade de perguntas: exatamente ' + input.count,
+    '',
+    'Regras:',
+    '- Escreva em português brasileiro. Se o tema for aprender outro idioma (ex.: animais em inglês), as palavras/perguntas podem estar nesse idioma, mas as explicações devem ficar em português.',
+    '- Misture os tipos: cerca de ' + booleanCount + ' perguntas de verdadeiro ou falso (type "boolean") e o restante de múltipla escolha (type "multiple") com exatamente 4 alternativas.',
+    '- Cada pergunta deve ter uma única resposta correta, alternativas plausíveis (sem pegadinhas injustas) e linguagem adequada à turma.',
+    '- Não repita perguntas nem o mesmo fato duas vezes.',
+    '- A explicação (explanation) deve ser curta (1 ou 2 frases), ensinar o conteúdo e poder ser lida em voz alta para a turma.',
+    '- Não invente fatos: se não tiver certeza de algo, escolha outro aspecto do tema.'
+  ];
+
+  if (sources.length) {
+    lines.push(
+      '',
+      'Baseie as perguntas nestas fontes buscadas na web (use os trechos; não invente URLs):'
+    );
+    sources.forEach((source, i) => {
+      lines.push('Fonte ' + (i + 1) + ': ' + source.title + ' (' + source.url + ')');
+      if (source.snippet) lines.push('Trecho: ' + source.snippet);
+    });
+  }
+
+  lines.push(
+    '',
+    'Responda SOMENTE com JSON válido, sem markdown e sem texto fora do JSON, neste formato:',
+    '{"questions":[{"question":"...","type":"multiple","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."},' +
+      '{"question":"...","type":"boolean","options":["Verdadeiro","Falso"],"correctIndex":0,"explanation":"..."}]}',
+    'correctIndex é o índice (começando em 0) da alternativa correta em options.'
+  );
+
+  return lines.join('\n');
+}
+
+async function callOpenAI(prompt) {
+  const model = cleanText(process.env.OPENAI_MODEL, 80) || 'gpt-4o-mini';
+  const response = await fetchWithTimeout('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + process.env.OPENAI_API_KEY
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.7,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: 'Você gera perguntas educacionais e responde apenas com JSON válido.' },
+        { role: 'user', content: prompt }
+      ]
+    })
+  }, MODEL_TIMEOUT_MS);
+  if (!response.ok) throw providerError(response.status);
+  const data = await response.json();
+  const text = data && data.choices && data.choices[0] && data.choices[0].message
+    ? data.choices[0].message.content
+    : '';
+  return { provider: 'openai', model, text: typeof text === 'string' ? text : '' };
+}
+
+async function callGemini(prompt) {
+  const model = cleanText(process.env.GEMINI_MODEL, 80) || 'gemini-2.5-flash';
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+    encodeURIComponent(model) + ':generateContent';
+  const response = await fetchWithTimeout(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': process.env.GEMINI_API_KEY
+    },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.7,
+        responseMimeType: 'application/json'
+      }
+    })
+  }, MODEL_TIMEOUT_MS);
+  if (!response.ok) throw providerError(response.status);
+  const data = await response.json();
+  const parts = data && data.candidates && data.candidates[0] &&
+    data.candidates[0].content && Array.isArray(data.candidates[0].content.parts)
+    ? data.candidates[0].content.parts
+    : [];
+  const text = parts.map((p) => (typeof p.text === 'string' ? p.text : '')).join('');
+  return { provider: 'gemini', model, text };
+}
+
+function providerError(status) {
+  const err = new Error('provider error');
+  err.providerStatus = status;
+  return err;
+}
+
+/* ---------------- validação/normalização ---------------- */
+
+function parseModelJson(text) {
+  if (!text) return null;
+  const cleaned = text.replace(/```(?:json)?/gi, '').trim();
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start === -1 || end <= start) return null;
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1));
+  } catch (err) {
+    return null;
+  }
+}
+
+function resolveCorrectIndex(raw, options) {
+  if (Number.isInteger(raw.correctIndex) && raw.correctIndex >= 0 && raw.correctIndex < options.length) {
+    return raw.correctIndex;
+  }
+  const answer = raw.correctAnswer;
+  if (typeof answer === 'boolean') return answer ? 0 : 1;
+  if (typeof answer === 'string') {
+    const normalized = answer.trim().toLowerCase();
+    const byText = options.findIndex((o) => o.trim().toLowerCase() === normalized);
+    if (byText !== -1) return byText;
+    if (normalized === 'verdadeiro' || normalized === 'true') return 0;
+    if (normalized === 'falso' || normalized === 'false') return 1;
+    const letter = 'abcd'.indexOf(normalized);
+    if (letter !== -1 && letter < options.length) return letter;
+  }
+  if (Number.isInteger(answer) && answer >= 0 && answer < options.length) return answer;
+  return -1;
+}
+
+function normalizeQuestion(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const question = cleanText(raw.question, 320);
+  if (question.length < 3) return null;
+  const explanation = cleanText(raw.explanation, 500);
+  const type = raw.type === 'boolean' ? 'boolean' : 'multiple';
+
+  if (type === 'boolean') {
+    const options = ['Verdadeiro', 'Falso'];
+    const correctIndex = resolveCorrectIndex(raw, options);
+    if (correctIndex === -1) return null;
+    return { question, type, options, correctIndex, explanation };
+  }
+
+  if (!Array.isArray(raw.options)) return null;
+  const options = raw.options.map((o) => cleanText(o, 140)).filter(Boolean);
+  if (options.length < 3 || options.length > 4) return null;
+  const unique = new Set(options.map((o) => o.toLowerCase()));
+  if (unique.size !== options.length) return null;
+  const correctIndex = resolveCorrectIndex(raw, options);
+  if (correctIndex === -1) return null;
+  return { question, type, options, correctIndex, explanation };
+}
+
+function normalizeQuestions(parsed, requestedCount) {
+  const rawList = parsed && Array.isArray(parsed.questions) ? parsed.questions : [];
+  const seen = new Set();
+  const questions = [];
+  for (const raw of rawList) {
+    const q = normalizeQuestion(raw);
+    if (!q) continue;
+    const key = q.question.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    questions.push(q);
+    if (questions.length >= requestedCount) break;
+  }
+  return questions;
+}
+
+/* ---------------- handler ---------------- */
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Use POST para gerar uma partida.');
+  }
+
+  let body;
+  try {
+    body = await readBody(req);
+  } catch (err) {
+    return sendError(res, 400, 'INVALID_JSON', 'O corpo da requisição não é um JSON válido.');
+  }
+
+  const { value: input, error } = validateInput(body);
+  if (error) return sendError(res, 400, 'INVALID_INPUT', error);
+
+  const hasOpenAI = Boolean(process.env.OPENAI_API_KEY);
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+  if (!hasOpenAI && !hasGemini) {
+    return sendError(
+      res, 503, 'NO_AI_KEY',
+      'Nenhuma chave de IA está configurada no servidor. Configure OPENAI_API_KEY ou GEMINI_API_KEY nas variáveis de ambiente da Vercel e faça redeploy.'
+    );
+  }
+
+  const sources = await searchSources(input.topic, input.grade);
+  const prompt = buildPrompt(input, sources);
+
+  let result;
+  try {
+    result = hasOpenAI ? await callOpenAI(prompt) : await callGemini(prompt);
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      return sendError(res, 504, 'AI_TIMEOUT', 'A IA demorou demais para responder. Tente de novo em instantes.');
+    }
+    // Mensagem segura: sem detalhes internos nem chaves.
+    return sendError(
+      res, 502, 'AI_PROVIDER_ERROR',
+      'O provedor de IA não conseguiu gerar as perguntas agora. Confira se a chave e o modelo configurados estão corretos e tente de novo.'
+    );
+  }
+
+  const questions = normalizeQuestions(parseModelJson(result.text), input.count);
+  const minimum = Math.max(4, Math.ceil(input.count / 2));
+  if (questions.length < minimum) {
+    return sendError(
+      res, 502, 'AI_BAD_RESPONSE',
+      'A IA devolveu perguntas incompletas para este tema. Tente um tema um pouco mais específico ou gere de novo.'
+    );
+  }
+
+  return send(res, 200, {
+    ok: true,
+    topic: input.topic,
+    grade: input.grade,
+    difficulty: input.difficulty,
+    provider: result.provider,
+    searched: sources.length > 0,
+    // Só devolve fontes reais da busca; nunca URLs inventadas pelo modelo.
+    sources: sources.map(({ title, url }) => ({ title, url })),
+    questions
+  });
+}

@@ -1,0 +1,17 @@
+# Segredos — nunca commitar chaves de API
+.env
+.env*.local
+
+# Vercel / Node
+.vercel
+node_modules
+
+# Sistema operacional / editores
+.DS_Store
+Thumbs.db
+.vscode
+.idea
+
+# Arquivos temporários
+*.log
+*.tmp

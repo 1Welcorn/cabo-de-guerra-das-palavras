@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e a IA gera as perguntas.">
+  <title>Jogo do Cabo de Guerra</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><span class="brand-blue"></span><span class="brand-rope"></span><span class="brand-red"></span></span>
+      <div>
+        <h1>Jogo do Cabo de Guerra</h1>
+        <p>Aprender brincando, em equipe</p>
+      </div>
+    </div>
+    <button id="muteBtn" class="ghost-btn" type="button" aria-pressed="false">Som: ligado</button>
+  </header>
+
+  <main>
+    <!-- ===================== TELA DO PROFESSOR ===================== -->
+    <section id="setupScreen" class="screen" aria-labelledby="setupTitle">
+      <div class="setup-card">
+        <h2 id="setupTitle">Monte a partida</h2>
+        <p class="lead">Escreva o tema da aula e a IA monta as perguntas. Depois é só dividir a turma em dois times e projetar na lousa.</p>
+
+        <form id="setupForm" novalidate>
+          <label class="field field-wide">
+            <span>Tema da aula (subject)</span>
+            <input id="topicInput" name="topic" type="text" maxlength="120" required
+                   placeholder="Ex.: Animais em inglês, Sistema solar, Tabuada do 7…"
+                   autocomplete="off">
+          </label>
+
+          <div class="chips" aria-label="Ideias rápidas de tema">
+            <span class="chips-label">Ideias rápidas:</span>
+            <div id="ideaChips" class="chips-row"></div>
+          </div>
+
+          <div class="grid-2">
+            <label class="field">
+              <span>Turma / faixa etária</span>
+              <select id="gradeSelect" name="grade">
+                <option>Educação infantil (4–6 anos)</option>
+                <option>1º ao 3º ano (6–9 anos)</option>
+                <option selected>4º ao 5º ano (9–11 anos)</option>
+                <option>6º ao 7º ano (11–13 anos)</option>
+                <option>8º ao 9º ano (13–15 anos)</option>
+                <option>Ensino médio (15–18 anos)</option>
+                <option>Adultos</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Dificuldade</span>
+              <select id="difficultySelect" name="difficulty">
+                <option value="facil">Fácil</option>
+                <option value="media" selected>Média</option>
+                <option value="dificil">Difícil</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Número de perguntas</span>
+              <select id="countSelect" name="count">
+                <option value="6">6 perguntas</option>
+                <option value="8">8 perguntas</option>
+                <option value="10" selected>10 perguntas</option>
+                <option value="12">12 perguntas</option>
+                <option value="15">15 perguntas</option>
+                <option value="20">20 perguntas</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Tempo por rodada</span>
+              <select id="timeSelect" name="timePerRound">
+                <option value="15">15 segundos</option>
+                <option value="20">20 segundos</option>
+                <option value="30" selected>30 segundos</option>
+                <option value="45">45 segundos</option>
+                <option value="60">60 segundos</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Nome do time azul</span>
+              <input id="blueNameInput" name="blueName" type="text" maxlength="30" value="Time Azul" autocomplete="off">
+            </label>
+
+            <label class="field">
+              <span>Nome do time vermelho</span>
+              <input id="redNameInput" name="redName" type="text" maxlength="30" value="Time Vermelho" autocomplete="off">
+            </label>
+          </div>
+
+          <button id="generateBtn" class="primary-btn" type="submit">
+            <span id="generateBtnText">Gerar partida com IA</span>
+          </button>
+
+          <p id="setupStatus" class="status" role="status" aria-live="polite"></p>
+
+          <div id="demoOffer" class="demo-offer" hidden>
+            <p><strong>Modo demonstração disponível.</strong>
+              <span id="demoOfferText">A IA ainda não está configurada neste deploy, mas você pode testar o jogo agora com um banco de perguntas pronto (animais em inglês). A demonstração não foi gerada por IA.</span>
+            </p>
+            <button id="demoBtn" class="secondary-btn" type="button">Jogar demonstração</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="savedCard" class="setup-card" hidden>
+        <h2>Partidas salvas neste navegador</h2>
+        <p class="lead">Rejogue sem chamar a IA de novo — ótimo para outra turma com o mesmo tema.</p>
+        <ul id="savedList" class="saved-list"></ul>
+      </div>
+
+      <div class="how-card">
+        <h2>Como jogar</h2>
+        <ol>
+          <li>Divida a turma em dois times e forme uma fila de cada lado da lousa.</li>
+          <li>Um aluno de cada time vem à frente. A mesma pergunta aparece dos dois lados, com as alternativas em ordem diferente.</li>
+          <li>Quem acertar primeiro <strong>puxa a corda</strong> para o seu lado e pontua. Quem errar fica <strong>travado por 3 segundos</strong> — o outro time continua jogando.</li>
+          <li>A cada 5 rodadas vem a <strong>pergunta dourada</strong>, que vale puxada dupla. Três acertos seguidos do mesmo time dão uma <strong>puxada extra</strong>.</li>
+          <li>No fim, revisem juntos cada pergunta, a resposta certa e a explicação.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ===================== TELA DO JOGO ===================== -->
+    <section id="gameScreen" class="screen" hidden aria-labelledby="gameTopic">
+      <div class="game-head">
+        <div>
+          <h2 id="gameTopic">Partida</h2>
+          <p id="gameMeta" class="game-meta"></p>
+        </div>
+        <div class="teacher-controls" aria-label="Controles do professor">
+          <button id="pauseBtn" class="ghost-btn" type="button">Pausar</button>
+          <button id="skipBtn" class="ghost-btn" type="button">Pular pergunta</button>
+          <button id="endBtn" class="ghost-btn danger" type="button">Encerrar partida</button>
+        </div>
+      </div>
+
+      <div class="scorebar">
+        <div class="score score-blue">
+          <span id="blueScoreName" class="score-name">Time Azul</span>
+          <span id="blueScore" class="score-value">0</span>
+          <span id="blueStreak" class="streak" aria-label="Sequência de acertos do time azul"></span>
+        </div>
+        <div class="round-info">
+          <span id="roundLabel">Rodada 1 de 10</span>
+          <span id="goldenBadge" class="golden-badge" hidden>Pergunta dourada — puxada dupla!</span>
+          <div class="timer" aria-hidden="true"><div id="timerBar" class="timer-bar"></div></div>
+          <span id="timerLabel" class="timer-label">30s</span>
+        </div>
+        <div class="score score-red">
+          <span id="redScoreName" class="score-name">Time Vermelho</span>
+          <span id="redScore" class="score-value">0</span>
+          <span id="redStreak" class="streak" aria-label="Sequência de acertos do time vermelho"></span>
+        </div>
+      </div>
+
+      <div class="arena" aria-hidden="true">
+        <div class="arena-zone arena-blue"></div>
+        <div class="arena-zone arena-red"></div>
+        <div class="arena-center"></div>
+        <div id="rope" class="rope">
+          <span class="rope-end rope-end-blue"></span>
+          <span class="rope-line"></span>
+          <span class="rope-flag"></span>
+          <span class="rope-line"></span>
+          <span class="rope-end rope-end-red"></span>
+        </div>
+        <span class="arena-limit arena-limit-left">meta azul</span>
+        <span class="arena-limit arena-limit-right">meta vermelha</span>
+      </div>
+
+      <p id="roundResult" class="round-result" role="status" aria-live="polite"></p>
+
+      <div id="explanationBox" class="explanation" hidden>
+        <p><strong id="explanationTitle">Explicação</strong></p>
+        <p id="explanationText"></p>
+        <button id="nextBtn" class="primary-btn next-btn" type="button">Próxima rodada</button>
+      </div>
+
+      <div class="panels">
+        <article id="bluePanel" class="panel panel-blue" aria-labelledby="bluePanelName">
+          <h3 id="bluePanelName" class="panel-name">Time Azul</h3>
+          <p class="panel-question" data-question></p>
+          <div class="options" data-options></div>
+          <div class="lock-overlay" data-lock hidden>
+            <span>Travado!</span>
+            <strong data-lock-count>3</strong>
+          </div>
+        </article>
+
+        <article id="redPanel" class="panel panel-red" aria-labelledby="redPanelName">
+          <h3 id="redPanelName" class="panel-name">Time Vermelho</h3>
+          <p class="panel-question" data-question></p>
+          <div class="options" data-options></div>
+          <div class="lock-overlay" data-lock hidden>
+            <span>Travado!</span>
+            <strong data-lock-count>3</strong>
+          </div>
+        </article>
+      </div>
+
+      <div id="pauseOverlay" class="pause-overlay" hidden>
+        <p>Jogo pausado</p>
+        <button id="resumeBtn" class="primary-btn" type="button">Continuar</button>
+      </div>
+    </section>
+
+    <!-- ===================== TELA FINAL ===================== -->
+    <section id="endScreen" class="screen" hidden aria-labelledby="winnerTitle">
+      <div class="end-card">
+        <div class="trophy" aria-hidden="true">
+          <svg viewBox="0 0 100 100" role="img" aria-label="">
+            <path d="M25 12h50v14c0 18-10 30-25 30S25 44 25 26V12z" fill="#f5b301"/>
+            <path d="M25 18H10c0 16 8 24 19 26M75 18h15c0 16-8 24-19 26" fill="none" stroke="#f5b301" stroke-width="7" stroke-linecap="round"/>
+            <rect x="44" y="56" width="12" height="16" fill="#d99400"/>
+            <rect x="30" y="72" width="40" height="9" rx="3" fill="#8a5a00"/>
+            <path d="M50 22l4.2 8.5 9.4 1.4-6.8 6.6 1.6 9.3L50 43.4l-8.4 4.4 1.6-9.3-6.8-6.6 9.4-1.4z" fill="#fff3c4"/>
+          </svg>
+        </div>
+        <h2 id="winnerTitle">Fim de jogo!</h2>
+        <p id="finalScore" class="final-score"></p>
+        <p id="finalDetail" class="lead"></p>
+        <div class="end-actions">
+          <button id="rematchBtn" class="primary-btn" type="button">Revanche (trocar de lado)</button>
+          <button id="replayBtn" class="secondary-btn" type="button">Jogar de novo</button>
+          <button id="newThemeBtn" class="secondary-btn" type="button">Novo tema</button>
+        </div>
+      </div>
+
+      <div class="review-card">
+        <h2>Revisão da partida</h2>
+        <p class="lead">Passem pelas perguntas juntos: é aqui que o conteúdo fixa.</p>
+        <ol id="reviewList" class="review-list"></ol>
+        <div id="sourcesBox" hidden>
+          <h3>Fontes consultadas pela IA</h3>
+          <ul id="sourcesList" class="sources-list"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Jogo do Cabo de Guerra — feito para a sala de aula. As partidas salvas ficam só neste navegador.</p>
+  </footer>
+
+  <div id="confetti" class="confetti" aria-hidden="true"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
