@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v20-editar-banco-1';
+const CABO_ASSET_VERSION = 'v21-diagnostico-ia-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -493,8 +493,34 @@ function sanitizeSetupDraft(raw, options) {
  * aconteceu, que o tema digitado foi mantido e qual é a saída — para
  * nunca parecer que a seção simplesmente "resetou".
  */
-function aiErrorInfo(code, serverMessage) {
+const AI_PROVIDER_INFO = {
+  meta: { label: 'Meta (Muse)', keyVar: 'MODEL_API_KEY', modelVar: 'MUSE_MODEL', panel: 'dev.meta.ai, na aba API keys (e no faturamento da conta)' },
+  openai: { label: 'OpenAI', keyVar: 'OPENAI_API_KEY', modelVar: 'OPENAI_MODEL', panel: 'painel da OpenAI (uso, créditos e limites da conta)' },
+  gemini: { label: 'Gemini (Google)', keyVar: 'GEMINI_API_KEY', modelVar: 'GEMINI_MODEL', panel: 'Google AI Studio / conta Google (cota e faturamento)' }
+};
+
+function aiDiagnosticLine(code, details) {
+  const attempts = details && Array.isArray(details.attempts) && details.attempts.length
+    ? details.attempts
+    : (details && details.provider
+      ? [{ provider: details.provider, code, providerStatus: details.providerStatus }]
+      : []);
+  if (!attempts.length) return '';
+  const parts = attempts.map((a) => {
+    const info = AI_PROVIDER_INFO[a.provider];
+    const name = info ? info.label : (a.provider || 'provedor');
+    return name + ' · ' + (a.code || code) +
+      (a.providerStatus ? ' · HTTP ' + a.providerStatus : '');
+  });
+  return ' Diagnóstico (para mandar captura a quem cuida do site): ' + parts.join('  |  ') + '.';
+}
+
+function aiErrorInfo(code, serverMessage, details) {
   const kept = 'O tema, o conteúdo e as escolhas que você fez continuam aqui, guardados neste aparelho.';
+  const providerInfo = details && AI_PROVIDER_INFO[details.provider]
+    ? AI_PROVIDER_INFO[details.provider] : null;
+  const providerName = providerInfo ? providerInfo.label : 'o provedor de IA';
+  const diagnostic = aiDiagnosticLine(code, details);
   switch (code) {
     case 'NO_AI_KEY':
       return {
@@ -524,12 +550,65 @@ function aiErrorInfo(code, serverMessage) {
           ' Os bancos offline continuam disponíveis.',
         steps: []
       };
+    case 'AI_KEY_INVALID':
+      return {
+        title: 'A lição não foi criada porque a chave de IA foi recusada.',
+        body: 'O provedor ' + providerName + ' recusou a chave configurada — ela pode estar inválida, revogada, colada com espaço/quebra ou sem permissão. ' +
+          kept + diagnostic,
+        steps: providerInfo ? [
+          'Na Vercel, abra o projeto do jogo e confira a variável ' + providerInfo.keyVar + ' em Settings → Environment Variables (sem espaços, no ambiente de produção).',
+          'Se a chave foi revogada ou vazou, crie outra no provedor e substitua o valor da variável.',
+          'Faça redeploy (Deployments → ⋯ → Redeploy) para a chave nova passar a valer e tente gerar de novo.',
+          'A chave fica só na Vercel: nunca cole a chave no chat, no GitHub nem dentro do jogo.'
+        ] : []
+      };
+    case 'AI_QUOTA_EXCEEDED':
+      return {
+        title: 'A lição não foi criada porque a cota da IA acabou.',
+        body: 'A conta do provedor ' + providerName + ' está sem cota/créditos ou com o faturamento recusado. Não é erro do tema nem da sua internet. ' +
+          kept + ' Enquanto isso, os bancos offline funcionam normalmente.' + diagnostic,
+        steps: providerInfo ? [
+          'Confira uso, créditos e faturamento no ' + providerInfo.panel + '.',
+          'Se houver outra chave configurada no site, o jogo já tentou os outros provedores antes de mostrar este aviso.',
+          'Depois de regularizar a cota, tente gerar de novo — não precisa redeploy se a chave não mudou.'
+        ] : []
+      };
+    case 'AI_RATE_LIMITED':
+      return {
+        title: 'A lição não foi criada porque a IA pediu uma pausa.',
+        body: 'O provedor ' + providerName + ' limitou as chamadas neste momento (muitas gerações em pouco tempo). ' +
+          kept + ' Aguarde um minuto e tente de novo.' + diagnostic,
+        steps: []
+      };
+    case 'AI_MODEL_NOT_FOUND':
+      return {
+        title: 'A lição não foi criada porque o modelo de IA configurado não foi encontrado.',
+        body: 'O provedor ' + providerName + ' não reconhece o modelo pedido para esta chave — nome de modelo errado ou modelo indisponível na conta. ' +
+          kept + diagnostic,
+        steps: providerInfo ? [
+          'Na Vercel, confira a variável ' + providerInfo.modelVar + ' em Settings → Environment Variables; se ela não existir, o jogo usa o modelo padrão do provedor.',
+          'Corrija o nome do modelo (ou apague a variável para voltar ao padrão) e faça redeploy.'
+        ] : []
+      };
+    case 'AI_PROVIDER_UNAVAILABLE':
+      return {
+        title: 'A lição não foi criada porque o provedor de IA está instável agora.',
+        body: 'O provedor ' + providerName + ' falhou ou não respondeu — costuma ser passageiro. ' +
+          kept + ' Tente de novo em alguns minutos; os bancos offline funcionam enquanto isso.' + diagnostic,
+        steps: []
+      };
+    case 'AI_BAD_REQUEST':
+      return {
+        title: 'A lição não foi criada porque o provedor recusou o pedido.',
+        body: (serverMessage ? serverMessage + ' ' : '') + kept +
+          ' Tente gerar de novo; se repetir com qualquer tema, mande a captura com o diagnóstico abaixo para quem cuida do site.' + diagnostic,
+        steps: []
+      };
     case 'AI_PROVIDER_ERROR':
       return {
         title: 'A lição não foi criada porque o provedor de IA recusou ou falhou agora.',
-        body: (serverMessage ? serverMessage + ' ' : '') +
-          'Pode ser chave inválida, cota/limite da conta ou instabilidade do provedor. ' + kept +
-          ' Tente de novo em instantes; se repetir, quem é dono do site deve conferir a chave e a cota na Vercel/provedor.',
+        body: (serverMessage ? serverMessage + ' ' : '') + kept +
+          ' Tente de novo em instantes; se repetir, mande a captura com o diagnóstico abaixo para quem cuida do site.' + diagnostic,
         steps: []
       };
     case 'AI_BAD_RESPONSE':
@@ -545,7 +624,7 @@ function aiErrorInfo(code, serverMessage) {
       return {
         title: 'A lição não foi criada porque a geração demorou demais.',
         body: 'A espera foi cancelada para você não ficar preso na tela. ' + kept +
-          ' Tente de novo, talvez com menos perguntas.',
+          ' Tente de novo, talvez com menos perguntas.' + diagnostic,
         steps: []
       };
     case 'INVALID_INPUT':
@@ -3431,7 +3510,7 @@ async function generateGame(event) {
       }
       // Servidor antigo/sem JSON: trata como servidor inacessível,
       // não como culpa do tema.
-      showAiAlert(aiErrorInfo(code || 'SERVER_UNREACHABLE', code ? msg : ''));
+      showAiAlert(aiErrorInfo(code || 'SERVER_UNREACHABLE', code ? msg : '', data && data.error));
       return;
     }
 
@@ -3454,11 +3533,25 @@ async function generateGame(event) {
     };
     const savedOffline = saveGame(game);
     setStatus(savedOffline ? '' : 'A partida foi gerada, mas não consegui salvá-la neste aparelho para jogar offline depois (armazenamento cheio ou bloqueado).');
+    // Fallback não mascara configuração quebrada: se outro provedor
+    // salvou a geração, a partida avisa qual recusou e por quê.
+    const fallbackFrom = Array.isArray(data.fallbackFrom) ? data.fallbackFrom : [];
+    const usedInfo = AI_PROVIDER_INFO[data.provider];
+    const fallbackNotice = fallbackFrom.length
+      ? 'Gerado com ' + (usedInfo ? usedInfo.label : 'outro provedor') + ' porque ' +
+        fallbackFrom.map((a) => {
+          const info = AI_PROVIDER_INFO[a.provider];
+          return (info ? info.label : a.provider) + ' recusou (' + a.code +
+            (a.providerStatus ? ', HTTP ' + a.providerStatus : '') + ')';
+        }).join('; ') + ' — vale conferir essa chave/cota na Vercel.'
+      : '';
     startGame({
       ...game,
       demo: false,
       sourceLabel: savedOffline ? 'Gerado com IA e salvo no banco offline' : 'Gerado com IA',
-      bankNotice: savedOffline ? '' : 'Esta partida não pôde ser salva neste aparelho para jogar offline depois.'
+      bankNotice: [fallbackNotice,
+        savedOffline ? '' : 'Esta partida não pôde ser salva neste aparelho para jogar offline depois.'
+      ].filter(Boolean).join(' ')
     });
   } catch (err) {
     if (err && err.name === 'AbortError') {

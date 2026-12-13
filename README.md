@@ -203,7 +203,9 @@ git push -u origin main
    - `OPENAI_API_KEY` — chave criada em [platform.openai.com](https://platform.openai.com) (API keys), **ou**
    - `GEMINI_API_KEY` — chave criada no [Google AI Studio](https://aistudio.google.com) (Get API key).
 
-   Com mais de uma chave cadastrada, a ordem padrão é **OpenAI → Gemini → Meta** (para não mudar o comportamento de quem já tinha chave antiga). Para escolher explicitamente, cadastre também `AI_PROVIDER` com `meta`, `openai` ou `gemini`.
+   Com mais de uma chave cadastrada, a ordem padrão é **OpenAI → Gemini → Meta** (para não mudar o comportamento de quem já tinha chave antiga). Se o primeiro provedor recusar por chave inválida, cota, modelo inexistente ou instabilidade, o jogo tenta os próximos configurados automaticamente — e avisa na partida qual recusou, para você corrigir a chave/cota. Para escolher explicitamente um único provedor (sem essa troca automática), cadastre também `AI_PROVIDER` com `meta`, `openai` ou `gemini`.
+
+   **Se a geração falhar**, o aviso diz a causa classificada — chave recusada, cota/faturamento, limite temporário, modelo não encontrado, instabilidade ou demora — com o próximo passo concreto e uma linha de diagnóstico (provedor, código e status HTTP) para mandar captura a quem cuida do site. A chave e o corpo bruto do erro do provedor nunca são mostrados.
 3. Opcional: cadastre também uma chave de busca (`TAVILY_API_KEY` ou `BRAVE_SEARCH_API_KEY`) para a IA consultar fontes reais sobre o tema e o conteúdo principal antes de gerar — as fontes aparecem na revisão final da partida.
 4. **Faça redeploy** para as variáveis valerem: aba **Deployments → ⋯ no último deploy → Redeploy** (ou faça um novo commit no GitHub). Variável cadastrada depois do deploy **não** entra sozinha no site já publicado.
 5. Abra a URL pública, gere uma partida com um tema qualquer e confirme que as perguntas vêm da IA.
@@ -224,7 +226,7 @@ A partir daí, cada `git push` (ou commit pelo site) gera um novo deploy automat
 | `OPENAI_MODEL` | Não | Modelo da OpenAI. Padrão: `gpt-4o-mini` (rápido e barato). Troque se quiser outro modelo da sua conta. |
 | `GEMINI_API_KEY` | Uma das chaves de IA | Gerar as perguntas com o Gemini. |
 | `GEMINI_MODEL` | Não | Modelo do Gemini. Padrão: `gemini-2.5-flash`. |
-| `AI_PROVIDER` | Não | Força o provedor entre as chaves cadastradas: `meta`, `openai` ou `gemini`. Sem ele, a ordem é OpenAI → Gemini → Meta; valor inválido ou provedor sem chave cai nessa ordem. |
+| `AI_PROVIDER` | Não | Força o provedor entre as chaves cadastradas: `meta`, `openai` ou `gemini`. Sem ele, a ordem é OpenAI → Gemini → Meta, com troca automática para o próximo configurado se o primeiro recusar por chave/cota/modelo/instabilidade; valor inválido ou provedor sem chave cai nessa ordem. Com ele válido, só aquele provedor é tentado. |
 | `TAVILY_API_KEY` | Não | Busca fontes sobre o tema e o conteúdo principal antes de gerar e mostra as fontes na revisão. |
 | `BRAVE_SEARCH_API_KEY` | Não | Alternativa à Tavily para a busca de fontes (use no máximo uma das duas). |
 

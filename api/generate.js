@@ -16,7 +16,11 @@
 //    ou Gemini (GEMINI_API_KEY). Sem AI_PROVIDER, a ordem padrão é
 //    OpenAI -> Gemini -> Meta, para não mudar o comportamento de quem
 //    já tinha chave antiga cadastrada; AI_PROVIDER=meta|openai|gemini
-//    força a escolha entre as chaves cadastradas.
+//    força a escolha entre as chaves cadastradas. Sem provedor forçado,
+//    se o primeiro recusar por chave/cota/modelo/instabilidade, tenta
+//    os próximos configurados dentro do orçamento de tempo; o erro
+//    final volta classificado (código + provedor + status HTTP), sem
+//    chave nem corpo bruto do provedor.
 // 3. Valida e normaliza o JSON do modelo, confere a qualidade
 //    pedagógica estrutural (diversidade de categorias, repetições,
 //    explicações) e, só se houver problema objetivo importante,
@@ -112,8 +116,10 @@ function send(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
-function sendError(res, status, code, message) {
-  send(res, status, { ok: false, error: { code, message } });
+function sendError(res, status, code, message, details) {
+  const error = { code, message };
+  if (details && typeof details === 'object') Object.assign(error, details);
+  send(res, status, { ok: false, error });
 }
 
 async function readBody(req) {
@@ -410,6 +416,79 @@ function pickProvider(keys) {
   return null;
 }
 
+/*
+ * Ordem de tentativa: AI_PROVIDER válido e com chave força UM
+ * provedor só (sem fallback — quem forçou quer aquele). Sem forçar,
+ * tenta na ordem padrão todos os configurados: se o primeiro recusar
+ * por chave inválida, cota, modelo inexistente ou instabilidade, o
+ * próximo pode salvar a aula. O erro não é mascarado: a resposta de
+ * sucesso informa provider e fallbackFrom, e a de erro lista todas
+ * as tentativas.
+ */
+function providerOrder(keys) {
+  const wanted = cleanText(process.env.AI_PROVIDER, 20).toLowerCase();
+  if (['meta', 'openai', 'gemini'].includes(wanted) && keys[wanted]) return [wanted];
+  return ['openai', 'gemini', 'meta'].filter((name) => keys[name]);
+}
+
+/*
+ * Classifica o erro do provedor sem repassar o corpo bruto (que pode
+ * trazer detalhes da conta). O texto do provedor é lido só para
+ * distinguir cota/faturamento de limite temporário e modelo
+ * inexistente de chave inválida; nada dele volta ao navegador.
+ */
+function classifyProviderError(status, detailText) {
+  const text = String(detailText || '').toLowerCase();
+  const quota = /quota|billing|insufficient|credit|payment|exceeded your current/.test(text);
+  const model = /model.*(not found|does not exist|invalid|unsupported)|invalid model|unknown model/.test(text);
+  if (status === 429) return quota ? 'AI_QUOTA_EXCEEDED' : 'AI_RATE_LIMITED';
+  if (status === 401) return 'AI_KEY_INVALID';
+  if (status === 403) {
+    if (quota) return 'AI_QUOTA_EXCEEDED';
+    if (model) return 'AI_MODEL_NOT_FOUND';
+    return 'AI_KEY_INVALID';
+  }
+  if (status === 404) return 'AI_MODEL_NOT_FOUND';
+  if (status === 400) return model ? 'AI_MODEL_NOT_FOUND' : 'AI_BAD_REQUEST';
+  if (status === 408 || status === 504) return 'AI_TIMEOUT';
+  if (status >= 500) return 'AI_PROVIDER_UNAVAILABLE';
+  return 'AI_PROVIDER_ERROR';
+}
+
+const PROVIDER_ERROR_MESSAGE = {
+  AI_KEY_INVALID: 'O provedor recusou a chave de IA configurada (inválida, revogada ou sem permissão).',
+  AI_QUOTA_EXCEEDED: 'A cota ou o faturamento da conta do provedor de IA acabou ou foi recusado.',
+  AI_RATE_LIMITED: 'O provedor de IA limitou as chamadas agora (muitas em pouco tempo).',
+  AI_MODEL_NOT_FOUND: 'O modelo de IA configurado não foi encontrado ou não está disponível para esta chave.',
+  AI_BAD_REQUEST: 'O provedor de IA recusou o pedido de geração como inválido.',
+  AI_PROVIDER_UNAVAILABLE: 'O provedor de IA está instável ou fora do ar agora.',
+  AI_TIMEOUT: 'A IA demorou demais para responder.',
+  AI_PROVIDER_ERROR: 'O provedor de IA não conseguiu gerar as perguntas agora.'
+};
+
+// Erros em que outro provedor configurado pode salvar a geração.
+const FALLBACK_CODES = new Set([
+  'AI_KEY_INVALID', 'AI_QUOTA_EXCEEDED', 'AI_RATE_LIMITED',
+  'AI_MODEL_NOT_FOUND', 'AI_PROVIDER_UNAVAILABLE', 'AI_TIMEOUT'
+]);
+
+async function providerErrorFromResponse(provider, response) {
+  let detail = '';
+  try {
+    const raw = await response.text();
+    // Só campos de classificação, limitados; nunca devolvidos ao cliente.
+    try {
+      const parsed = JSON.parse(raw);
+      const err = (parsed && (parsed.error || parsed)) || {};
+      detail = [err.code, err.type, err.status, err.message]
+        .filter((v) => typeof v === 'string').join(' ').slice(0, 500);
+    } catch (e) {
+      detail = String(raw || '').slice(0, 500);
+    }
+  } catch (e) { /* corpo ilegível: classifica só pelo status */ }
+  return providerError(provider, response.status, detail);
+}
+
 /* Chamada estilo OpenAI (chat/completions), usada por OpenAI e Meta. */
 async function callChatCompletions({ provider, url, apiKey, model, prompt, jsonMode, timeoutMs }) {
   const body = {
@@ -429,7 +508,7 @@ async function callChatCompletions({ provider, url, apiKey, model, prompt, jsonM
     },
     body: JSON.stringify(body)
   }, timeoutMs || MODEL_TIMEOUT_MS);
-  if (!response.ok) throw providerError(response.status);
+  if (!response.ok) throw await providerErrorFromResponse(provider, response);
   const data = await response.json();
   const text = data && data.choices && data.choices[0] && data.choices[0].message
     ? data.choices[0].message.content
@@ -488,7 +567,7 @@ async function callGemini(prompt, apiKey, timeoutMs) {
       }
     })
   }, timeoutMs || MODEL_TIMEOUT_MS);
-  if (!response.ok) throw providerError(response.status);
+  if (!response.ok) throw await providerErrorFromResponse('gemini', response);
   const data = await response.json();
   const parts = data && data.candidates && data.candidates[0] &&
     data.candidates[0].content && Array.isArray(data.candidates[0].content.parts)
@@ -498,10 +577,24 @@ async function callGemini(prompt, apiKey, timeoutMs) {
   return { provider: 'gemini', model, text };
 }
 
-function providerError(status) {
+function providerError(provider, status, detailText) {
   const err = new Error('provider error');
+  err.provider = provider;
   err.providerStatus = status;
+  err.code = classifyProviderError(status, detailText);
   return err;
+}
+
+/* Normaliza qualquer falha de chamada (HTTP, timeout, rede) num
+   diagnóstico seguro: código, provedor e status — sem segredo. */
+function diagnoseProviderFailure(provider, err) {
+  if (err && err.code && PROVIDER_ERROR_MESSAGE[err.code]) {
+    return { provider, code: err.code, providerStatus: err.providerStatus || null };
+  }
+  if (err && err.name === 'AbortError') {
+    return { provider, code: 'AI_TIMEOUT', providerStatus: null };
+  }
+  return { provider, code: 'AI_PROVIDER_UNAVAILABLE', providerStatus: null };
 }
 
 function callProvider(provider, prompt, keys, timeoutMs) {
@@ -831,7 +924,8 @@ export default async function handler(req, res) {
   if (error) return sendError(res, 400, 'INVALID_INPUT', error);
 
   const keys = aiKeys();
-  const provider = pickProvider(keys);
+  const providers = providerOrder(keys);
+  let provider = providers[0] || null;
   if (!provider) {
     return sendError(
       res, 503, 'NO_AI_KEY',
@@ -845,20 +939,47 @@ export default async function handler(req, res) {
   const sources = await searchSources(input);
   const prompt = buildPrompt(input, sources);
 
-  let result;
-  try {
-    result = await callProvider(
-      provider, prompt, keys,
-      Math.max(5000, Math.min(MODEL_TIMEOUT_MS, remainingMs()))
-    );
-  } catch (err) {
-    if (err && err.name === 'AbortError') {
-      return sendError(res, 504, 'AI_TIMEOUT', 'A IA demorou demais para responder. Tente de novo em instantes.');
+  /*
+   * Tentativas por provedor: sem AI_PROVIDER forçado, uma recusa por
+   * chave/cota/modelo/instabilidade tenta o próximo configurado,
+   * sempre dentro do orçamento total (cada tentativa recebe o tempo
+   * restante dividido entre as que ainda faltam, com teto por chamada).
+   * Pedido inválido (400) não tenta outro: o pedido é o mesmo.
+   */
+  let result = null;
+  const attempts = [];
+  for (let i = 0; i < providers.length; i++) {
+    const candidate = providers[i];
+    const left = providers.length - i;
+    const slice = Math.floor(remainingMs() / left);
+    try {
+      result = await callProvider(
+        candidate, prompt, keys,
+        Math.max(5000, Math.min(MODEL_TIMEOUT_MS, slice))
+      );
+      provider = candidate;
+      break;
+    } catch (err) {
+      const diagnosis = diagnoseProviderFailure(candidate, err);
+      attempts.push(diagnosis);
+      const canFallback = FALLBACK_CODES.has(diagnosis.code) &&
+        i < providers.length - 1 && remainingMs() >= MIN_REPAIR_TIME_MS;
+      if (!canFallback) break;
     }
-    // Mensagem segura: sem detalhes internos nem chaves.
+  }
+  if (!result) {
+    const first = attempts[0] || { provider, code: 'AI_PROVIDER_ERROR', providerStatus: null };
+    const httpStatus = first.code === 'AI_TIMEOUT' ? 504 : 502;
+    // Diagnóstico seguro: código, provedor e status de cada tentativa.
+    // Sem chave, sem corpo bruto do provedor, sem detalhe da conta.
     return sendError(
-      res, 502, 'AI_PROVIDER_ERROR',
-      'O provedor de IA não conseguiu gerar as perguntas agora. Confira se a chave e o modelo configurados estão corretos e tente de novo.'
+      res, httpStatus, first.code,
+      PROVIDER_ERROR_MESSAGE[first.code] || PROVIDER_ERROR_MESSAGE.AI_PROVIDER_ERROR,
+      {
+        provider: first.provider,
+        providerStatus: first.providerStatus,
+        attempts
+      }
     );
   }
 
@@ -918,6 +1039,9 @@ export default async function handler(req, res) {
     grade: input.grade,
     difficulty: input.difficulty,
     provider: result.provider,
+    // Se o primeiro provedor recusou e outro gerou, diz quais foram —
+    // o dono precisa saber que há uma chave/cota para corrigir.
+    fallbackFrom: attempts,
     searched: sources.length > 0,
     // Metadados para o professor/sistema (não aparecem ao estudante
     // durante a partida): se houve reparo e como ficou a diversidade.
