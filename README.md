@@ -36,23 +36,24 @@ Além da IA, o jogo tem um **banco de perguntas offline**: bancos prontos de ing
 
 ### Preparar a planilha no Google Sheets
 
-1. Baixe o arquivo [`modelo-banco-perguntas.csv`](modelo-banco-perguntas.csv) (também há um link para ele dentro do jogo).
-2. No Google Sheets, crie uma planilha nova e importe o modelo (**Arquivo → Importar → Fazer upload**, substituindo a planilha), ou copie as colunas dele para uma aba sua.
-3. Edite e acrescente perguntas. As colunas são:
+1. No jogo, em **Configurações da planilha**, clique em **“Baixar modelo de planilha”**. Ele baixa um modelo **formatado** (`modelo-banco-perguntas.xlsx`, gerado pelo próprio jogo, sem internet): aba **Perguntas** com exemplos, colunas largas, cabeçalho colorido, primeira linha congelada, listinhas de escolha (dificuldade, tipo e resposta) e uma aba **“Como usar”** explicando cada coluna. Abre bonito no Excel, no LibreOffice e no Google Sheets, com os acentos certos.
+   - Quem preferir CSV tem o link discreto **“Baixar modelo em CSV”** logo abaixo ([`modelo-banco-perguntas.csv`](modelo-banco-perguntas.csv), com BOM UTF-8 e separador ponto e vírgula, para o Excel em português abrir com acentos e colunas certos). O formatado é o recomendado, porque CSV não guarda largura de coluna nem formatação.
+2. Preencha as perguntas na aba **Perguntas** do modelo e envie para o Google Sheets: faça upload do arquivo no Google Drive (e abra com o Planilhas Google) ou, numa planilha nova, use **Arquivo → Importar → Fazer upload**. Mantenha a aba **Perguntas** em primeiro lugar — é a que o jogo lê por padrão.
+3. Edite e acrescente perguntas, uma por linha. As colunas são:
 
    | Coluna | Para quê |
    | --- | --- |
-   | `banco` | Nome do banco. Linhas com nomes diferentes viram **bancos separados** na importação. |
-   | `tema` | Tema/subject do banco (aparece como título da partida). |
-   | `turma` | Turma/faixa etária (texto livre, opcional). |
-   | `dificuldade` | `facil`, `media` ou `dificil` (opcional). |
-   | `pergunta` | O enunciado da pergunta. **Obrigatório.** |
-   | `tipo` | `multipla_escolha` ou `verdadeiro_falso`. |
-   | `alternativa_a` … `alternativa_d` | As alternativas (pelo menos 2 na múltipla escolha; deixe em branco no verdadeiro/falso). |
-   | `resposta_correta` | A **letra** da alternativa certa (`A`–`D`) **ou o texto exato** dela. No verdadeiro/falso: `Verdadeiro`/`Falso` (aceita também `V`/`F` e `True`/`False`). **Obrigatório.** |
-   | `explicacao` | Explicação curta mostrada depois da rodada. |
+   | Banco | Nome do banco. Linhas com nomes diferentes viram **bancos separados** na importação. |
+   | Tema | Tema/subject do banco (aparece como título da partida). |
+   | Turma | Turma/faixa etária (texto livre, opcional). |
+   | Dificuldade | `facil`, `medio` ou `dificil` (opcional; tem listinha no modelo). |
+   | Pergunta | O enunciado da pergunta. **Obrigatório.** |
+   | Tipo | `multipla_escolha` ou `verdadeiro_falso` (tem listinha no modelo). |
+   | Alternativa A … Alternativa D | As alternativas (pelo menos 2 na múltipla escolha; deixe em branco no verdadeiro/falso). |
+   | Resposta correta | A **letra** da alternativa certa (`A`–`D`) **ou o texto exato** dela. No verdadeiro/falso: `Verdadeiro`/`Falso` (aceita também `V`/`F` e `True`/`False`). **Obrigatório.** |
+   | Explicação | Explicação curta mostrada depois da rodada. |
 
-   Linhas inválidas ou duplicadas são puladas na importação, e o jogo avisa quantas entraram e quantas foram ignoradas — uma linha errada não derruba o banco inteiro. Os cabeçalhos também são aceitos em inglês e sem acento (ex.: `question`, `option a`, `correct answer`).
+   Linhas inválidas ou duplicadas são puladas na importação, e o jogo avisa quantas entraram e quantas foram ignoradas — uma linha errada não derruba o banco inteiro. Os cabeçalhos antigos (`alternativa_a`, `resposta_correta`, `explicacao`...), sem acento e em inglês (ex.: `question`, `option a`, `correct answer`) continuam aceitos — **planilhas já criadas a partir do modelo antigo seguem funcionando**, sem precisar refazer nada.
 
 4. Compartilhe a planilha: botão **Compartilhar** → acesso geral **“Qualquer pessoa com o link”** → função **Leitor**. Não precisa de chave de API nem de login no jogo.
 5. No jogo, no cartão **“Trazer perguntas do Google Sheets”**, cole o link da planilha (nome da aba e nome do banco são opcionais) e clique em **“Baixar e salvar para jogar offline”**. O banco fica salvo neste aparelho, com a data da sincronização.
@@ -73,7 +74,7 @@ No painel **“Planilhas conectadas”** dá para, em cada planilha: **Sincroniz
 
 **Planilha padrão:** a primeira planilha conectada vira a padrão automaticamente. O botão **“Abrir planilha padrão”**, nas configurações, abre o link dela em nova aba; com mais de uma planilha conectada, use **“Definir como padrão”** no painel para trocar. Se você desconectar a padrão, outra planilha conectada restante vira a padrão. Sem nenhuma planilha conectada, o botão fica desabilitado e o jogo avisa para criar uma ou colar o link.
 
-**Criar uma planilha nova:** o botão **“Criar uma planilha nova”** abre [sheets.new](https://sheets.new), que cria uma planilha **em branco** na sua conta Google. Ela não nasce preenchida — o jogo não faz login no Google, então não consegue criar a planilha já com as perguntas. O caminho completo é: baixar o **modelo de planilha** (botão ao lado), importar o modelo na planilha nova (**Arquivo → Importar**), compartilhar como **“Qualquer pessoa com o link” (Leitor)**, voltar ao jogo e colar o link para conectar e sincronizar.
+**Criar uma planilha nova:** o botão **“Criar uma planilha nova”** abre [sheets.new](https://sheets.new), que cria uma planilha **em branco** na sua conta Google. Ela não nasce preenchida — o jogo não faz login no Google, então não consegue criar a planilha já com as perguntas. O caminho completo é: baixar o **modelo formatado de planilha** (botão ao lado), importar o modelo na planilha nova (**Arquivo → Importar**), compartilhar como **“Qualquer pessoa com o link” (Leitor)**, voltar ao jogo e colar o link para conectar e sincronizar.
 
 ### Limitações honestas do modo offline
 
@@ -180,11 +181,11 @@ Isso sobe o site e a função `api/generate.js` juntos (a Vercel CLI pode pedir 
 .
 ├── index.html        # telas do professor, do jogo e do fim de partida
 ├── styles.css        # visual (azul x vermelho, arena, responsivo p/ lousa e celular)
-├── app.js            # lógica do jogo, bancos offline, importação do Sheets, sons
+├── app.js            # lógica do jogo, bancos offline, importação do Sheets, sons e o gerador do modelo .xlsx formatado
 ├── sw.js             # service worker: guarda o jogo no aparelho p/ abrir offline
 ├── manifest.webmanifest # manifesto do PWA (nome, cores, ícone, tela cheia)
 ├── icon.svg          # ícone do jogo (SVG)
-├── modelo-banco-perguntas.csv # modelo de planilha p/ importar no Google Sheets
+├── modelo-banco-perguntas.csv # modelo em CSV (alternativa; o .xlsx formatado é gerado pelo app.js)
 ├── api/
 │   └── generate.js   # função serverless da Vercel: busca fontes + gera perguntas
 ├── package.json      # mínimo, sem dependências (só o script "dev")
