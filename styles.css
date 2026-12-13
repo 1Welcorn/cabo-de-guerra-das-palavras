@@ -469,3 +469,69 @@ footer {
   .saved-actions { width: 100%; }
   .saved-actions .secondary-btn, .saved-actions .ghost-btn { flex: 1; }
 }
+
+/* ---------- configurações / sincronização da planilha ---------- */
+.sheet-settings {
+  border: 2px solid var(--border);
+  background: #f8fbff;
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin-bottom: 22px;
+}
+.sheet-settings h3, .connections-panel h3 { margin: 0 0 8px; font-size: 1.25rem; }
+.sheets-subtitle { margin: 0 0 10px; font-size: 1.25rem; }
+.default-sheet-status { font-weight: 700; line-height: 1.5; margin: 0 0 14px; }
+.sheet-settings-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  text-align: center;
+}
+.settings-note { color: var(--muted); line-height: 1.55; margin: 14px 0 0; }
+
+.checkbox-field {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin: 4px 0 16px;
+  background: #f8fbff;
+  cursor: pointer;
+}
+.checkbox-field input {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  margin-top: 2px;
+  accent-color: var(--blue);
+}
+.checkbox-field strong { display: block; line-height: 1.4; }
+.checkbox-field small {
+  display: block;
+  color: var(--muted);
+  line-height: 1.5;
+  margin-top: 4px;
+  font-size: 0.96rem;
+}
+
+.connections-panel {
+  border-top: 2px solid var(--border);
+  margin-top: 24px;
+  padding-top: 20px;
+}
+.connections-lead { font-size: 1rem; }
+.connection-item small { overflow-wrap: anywhere; }
+
+@media (max-width: 720px) {
+  .sheet-settings-actions > * { flex: 1 1 100%; }
+  .checkbox-field { padding: 12px; }
+}

@@ -56,15 +56,33 @@ Além da IA, o jogo tem um **banco de perguntas offline**: bancos prontos de ing
 
 4. Compartilhe a planilha: botão **Compartilhar** → acesso geral **“Qualquer pessoa com o link”** → função **Leitor**. Não precisa de chave de API nem de login no jogo.
 5. No jogo, no cartão **“Trazer perguntas do Google Sheets”**, cole o link da planilha (nome da aba e nome do banco são opcionais) e clique em **“Baixar e salvar para jogar offline”**. O banco fica salvo neste aparelho, com a data da sincronização.
-6. Mudou a planilha depois? Com internet, clique em **“Atualizar do Sheets”** ao lado do banco para baixar a versão nova. Bancos importados e partidas da IA salvas podem ser apagados da lista; os bancos prontos, não.
+6. Mudou a planilha depois? Com internet, clique em **“Atualizar do Sheets”** ao lado do banco para baixar a versão nova — ou deixe a sincronização automática cuidar disso (veja abaixo). Bancos importados e partidas da IA salvas podem ser apagados da lista; os bancos prontos, não.
+
+### Sincronização automática e planilha padrão
+
+No cartão **“Configurações da planilha”**, a opção **“Manter planilha conectada e sincronizar automaticamente quando houver internet”** já vem marcada ao importar. Com ela ligada:
+
+- O link da planilha fica guardado **só neste aparelho** (no `localStorage` do navegador), junto com a data da última sincronização/verificação.
+- O jogo confere a planilha **ao abrir** (com um pequeno atraso para não travar a tela inicial), **quando a internet volta**, **ao voltar para a aba** se a última tentativa foi há mais de 15 minutos e **a cada 15 minutos** com a página aberta.
+- Se a planilha mudou, os bancos dela são substituídos pela versão nova — banco renomeado ou removido na planilha sai da lista, e bancos de outras planilhas ou da IA ficam intactos. Se nada mudou, o jogo só registra a verificação, sem reescrever os bancos nem ficar avisando a cada abertura.
+- **Durante uma partida a sincronização não roda**: ela fica adiada e acontece ao voltar à tela inicial, para nunca mudar as perguntas no meio do jogo.
+- **Offline**, nenhuma tentativa é feita: o jogo usa a última cópia baixada e sincroniza sozinho quando a conexão voltar.
+- **Se der erro** (rede caiu no meio, planilha deixou de ser pública, formato inválido), os bancos offline anteriores ficam intactos, o erro aparece no painel **“Planilhas conectadas”** e você pode tentar de novo com **“Sincronizar agora”**.
+
+No painel **“Planilhas conectadas”** dá para, em cada planilha: **Sincronizar agora**, **Pausar/Retomar automática**, **Abrir planilha**, **Definir como padrão** e **Desconectar**. Desconectar remove o registro e o link deste aparelho, mas **mantém os bancos já baixados jogáveis offline** até você apagá-los. Se você desmarcar a opção ao importar, a importação é única, sem sincronização automática — e, se aquela planilha já estava conectada, a automática dela fica pausada.
+
+**Planilha padrão:** a primeira planilha conectada vira a padrão automaticamente. O botão **“Abrir planilha padrão”**, nas configurações, abre o link dela em nova aba; com mais de uma planilha conectada, use **“Definir como padrão”** no painel para trocar. Se você desconectar a padrão, outra planilha conectada restante vira a padrão. Sem nenhuma planilha conectada, o botão fica desabilitado e o jogo avisa para criar uma ou colar o link.
+
+**Criar uma planilha nova:** o botão **“Criar uma planilha nova”** abre [sheets.new](https://sheets.new), que cria uma planilha **em branco** na sua conta Google. Ela não nasce preenchida — o jogo não faz login no Google, então não consegue criar a planilha já com as perguntas. O caminho completo é: baixar o **modelo de planilha** (botão ao lado), importar o modelo na planilha nova (**Arquivo → Importar**), compartilhar como **“Qualquer pessoa com o link” (Leitor)**, voltar ao jogo e colar o link para conectar e sincronizar.
 
 ### Limitações honestas do modo offline
 
 - **Primeiro acesso precisa de internet** em cada aparelho, para o jogo e os bancos ficarem salvos nele.
 - **Limpar os dados do navegador apaga os bancos locais** daquele aparelho (os prontos continuam, pois fazem parte do jogo). A planilha no Google Sheets continua sendo seu backup: é só baixar de novo.
 - **Quem tiver o link da planilha vê as perguntas e as respostas**, porque ela fica compartilhada como “qualquer pessoa com o link”. Não coloque dados pessoais de alunos na planilha e compartilhe o link só com quem deve ver o conteúdo.
-- **Cada aparelho tem sua cópia**: baixar um banco no notebook não o coloca automaticamente no celular. Baixe em cada aparelho que for usar (ou gere com IA num aparelho e baixe a planilha no outro).
-- A geração com IA e a atualização do Sheets **sempre precisam de internet**; offline, só os bancos já salvos funcionam.
+- **Cada aparelho tem sua cópia**: baixar um banco no notebook não o coloca automaticamente no celular, e a planilha conectada/padrão também é por aparelho. Conecte a planilha em cada aparelho que for usar; depois disso, a sincronização automática mantém cada um atualizado quando houver internet.
+- A geração com IA e a sincronização com o Sheets **sempre precisam de internet**; offline, só os bancos já salvos funcionam, e a sincronização aguarda a conexão voltar.
+- O selo **Online/Offline** usa o sinal do navegador, que é uma aproximação: numa rede sem saída real para a internet ele pode mostrar “Online”. Nesse caso, a sincronização falha com mensagem no painel e os bancos locais seguem funcionando.
 
 ## Passo a passo: GitHub + Vercel
 

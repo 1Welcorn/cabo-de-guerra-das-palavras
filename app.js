@@ -156,10 +156,14 @@ const BUILTIN_BANKS = [
 
 const SAVED_KEY = 'caboDeGuerra.partidasSalvas.v1';
 const BANKS_KEY = 'caboDeGuerra.bancosOffline.v1';
+const CONNECTIONS_KEY = 'caboDeGuerra.planilhasConectadas.v1';
 const MUTE_KEY = 'caboDeGuerra.mudo.v1';
 const MAX_IMPORTED_BANKS = 40;
+const MAX_CONNECTIONS = 20;
 const MAX_QUESTIONS_PER_BANK = 200;
 const MAX_BANKS_STORAGE_CHARS = 2000000;
+const AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000;
+const MIN_AUTO_SYNC_INTERVAL_MS = 60 * 1000;
 const ROPE_LIMIT = 6;
 const LOCK_MS = 3000;
 
@@ -174,7 +178,12 @@ const els = {
   setupStatus: $('setupStatus'), demoOffer: $('demoOffer'), demoOfferText: $('demoOfferText'), demoBtn: $('demoBtn'),
   ideaChips: $('ideaChips'), bankCard: $('bankCard'), bankList: $('bankList'), bankStatus: $('bankStatus'),
   sheetsForm: $('sheetsForm'), sheetUrlInput: $('sheetUrlInput'), sheetNameInput: $('sheetNameInput'),
-  bankNameInput: $('bankNameInput'), importSheetBtn: $('importSheetBtn'), sheetStatus: $('sheetStatus'),
+  bankNameInput: $('bankNameInput'), autoSyncCheckbox: $('autoSyncCheckbox'),
+  importSheetBtn: $('importSheetBtn'), sheetStatus: $('sheetStatus'),
+  connectionsPanel: $('connectionsPanel'), connectionList: $('connectionList'),
+  connectionStatus: $('connectionStatus'),
+  defaultSheetStatus: $('defaultSheetStatus'), openDefaultSheetBtn: $('openDefaultSheetBtn'),
+  createSheetLink: $('createSheetLink'), downloadTemplateLink: $('downloadTemplateLink'),
   connectionBadge: $('connectionBadge'), offlineNotice: $('offlineNotice'), installBtn: $('installBtn'),
   muteBtn: $('muteBtn'),
   gameTopic: $('gameTopic'), gameMeta: $('gameMeta'),
@@ -239,6 +248,9 @@ function showScreen(name) {
   els.gameScreen.hidden = name !== 'game';
   els.endScreen.hidden = name !== 'end';
   window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (name === 'setup' && typeof sheetSync !== 'undefined' && sheetSync.hasPending()) {
+    setTimeout(() => { sheetSync.flushPending(); }, 400);
+  }
 }
 
 function setStatus(text, kind) {
@@ -563,6 +575,8 @@ function rowsToBanks(rows, options) {
         demo: false,
         questions: [],
         source: opts.source || null,
+        connectionId: opts.connectionId || null,
+        connectionOptOut: Boolean(opts.connectionOptOut),
         syncedAt: opts.now || null,
         _seen: new Set()
       });
@@ -641,13 +655,21 @@ function extractSheetInfo(input, sheetName) {
   throw err;
 }
 
-function buildSheetCsvUrl(info) {
+function addCacheBust(url, value) {
+  const text = String(url || '');
+  if (!text || value === undefined || value === null || value === '') return text;
+  const separator = text.includes('?') ? '&' : '?';
+  return text + separator + '_cb=' + encodeURIComponent(String(value));
+}
+
+function buildSheetCsvUrl(info, cacheBust) {
   if (!info) return '';
-  if (info.kind === 'csv') return info.url;
+  if (info.kind === 'csv') return addCacheBust(info.url, cacheBust);
   const base = 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(info.id) + '/gviz/tq?tqx=out:csv';
-  if (info.sheetName) return base + '&sheet=' + encodeURIComponent(info.sheetName);
-  if (info.gid) return base + '&gid=' + encodeURIComponent(info.gid);
-  return base;
+  let url = base;
+  if (info.sheetName) url = base + '&sheet=' + encodeURIComponent(info.sheetName);
+  else if (info.gid) url = base + '&gid=' + encodeURIComponent(info.gid);
+  return addCacheBust(url, cacheBust);
 }
 
 function looksLikeLoginHtml(text) {
@@ -657,17 +679,19 @@ function looksLikeLoginHtml(text) {
     sample.includes('sign in - google accounts');
 }
 
-async function fetchSheetCsv(info, fetchImpl) {
+async function fetchSheetCsv(info, fetchImpl, options) {
+  const opts = options || {};
   const doFetch = fetchImpl || (typeof fetch !== 'undefined' ? fetch : null);
   if (!doFetch) {
     const err = new Error('Este navegador não conseguiu baixar a planilha.');
     err.code = 'SHEET_FETCH_UNSUPPORTED';
     throw err;
   }
-  const url = buildSheetCsvUrl(info);
+  const cacheBust = opts.cacheBust === undefined ? Date.now() : opts.cacheBust;
+  const url = buildSheetCsvUrl(info, cacheBust);
   let response;
   try {
-    response = await doFetch(url, { headers: { Accept: 'text/csv' } });
+    response = await doFetch(url, { headers: { Accept: 'text/csv' }, cache: 'no-store' });
   } catch (e) {
     const err = new Error('Não consegui baixar a planilha. Confira sua conexão com a internet e tente de novo.');
     err.code = 'SHEET_NETWORK_ERROR';
@@ -712,6 +736,590 @@ async function fetchSheetCsv(info, fetchImpl) {
   return text;
 }
 
+/* ---------- planilhas conectadas / sincronização automática ---------- */
+
+function cleanText(value, maxLength) {
+  return String(value == null ? '' : value).trim().slice(0, maxLength || 200);
+}
+
+function validIsoOrNull(value) {
+  if (!value) return null;
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? null : new Date(time).toISOString();
+}
+
+function normalizeSheetSource(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const kind = raw.kind === 'csv' ? 'csv' : 'sheet';
+  const source = {
+    kind,
+    id: cleanText(raw.id, 200),
+    gid: cleanText(raw.gid, 40),
+    sheetName: cleanText(raw.sheetName, 80),
+    url: cleanText(raw.url, 2000),
+    original: cleanText(raw.original, 2000)
+  };
+  if (kind === 'csv') {
+    if (!/^https?:\/\//i.test(source.url)) return null;
+    source.id = '';
+    source.gid = '';
+  } else if (!source.id) {
+    return null;
+  }
+  return source;
+}
+
+function connectionKeyFromSource(rawSource) {
+  const source = normalizeSheetSource(rawSource);
+  if (!source) return '';
+  if (source.kind === 'csv') {
+    let normalizedUrl = source.url;
+    try {
+      const url = new URL(source.url);
+      url.searchParams.delete('_cb');
+      normalizedUrl = url.toString();
+    } catch (e) { /* mantém o texto original */ }
+    return 'csv:' + normalizedUrl;
+  }
+  const tab = source.sheetName
+    ? 'name:' + source.sheetName.trim().toLowerCase()
+    : (source.gid ? 'gid:' + source.gid : 'first');
+  return 'sheet:' + source.id + ':' + tab;
+}
+
+function sheetOpenUrl(rawSource) {
+  const source = normalizeSheetSource(rawSource);
+  if (!source) return '';
+  if (/^https?:\/\//i.test(source.original)) return source.original;
+  if (source.kind === 'sheet' && source.id) {
+    return 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(source.id) + '/edit' +
+      (source.gid ? '#gid=' + encodeURIComponent(source.gid) : '');
+  }
+  return /^https?:\/\//i.test(source.url) ? source.url : '';
+}
+
+function validateConnection(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const source = normalizeSheetSource(raw.source);
+  if (!source) return null;
+  const id = connectionKeyFromSource(source);
+  if (!id) return null;
+  const uniqueStrings = (values, maxLength) => Array.from(new Set(
+    (Array.isArray(values) ? values : [])
+      .map((value) => cleanText(value, maxLength))
+      .filter(Boolean)
+  )).slice(0, 40);
+  return {
+    id,
+    source,
+    defaultBankName: cleanText(raw.defaultBankName, 80),
+    autoSync: raw.autoSync !== false,
+    isDefault: Boolean(raw.isDefault),
+    lastSyncAt: validIsoOrNull(raw.lastSyncAt),
+    lastCheckedAt: validIsoOrNull(raw.lastCheckedAt),
+    lastAttemptAt: validIsoOrNull(raw.lastAttemptAt),
+    lastError: cleanText(raw.lastError, 300),
+    lastHash: cleanText(raw.lastHash, 120),
+    bankIds: uniqueStrings(raw.bankIds, 160),
+    bankNames: uniqueStrings(raw.bankNames, 120)
+  };
+}
+
+function normalizeConnections(list, maxConnections) {
+  const byId = new Map();
+  (Array.isArray(list) ? list : []).forEach((raw) => {
+    const connection = validateConnection(raw);
+    if (!connection) return;
+    if (!byId.has(connection.id)) {
+      byId.set(connection.id, connection);
+      return;
+    }
+    const existing = byId.get(connection.id);
+    existing.autoSync = existing.autoSync || connection.autoSync;
+    existing.isDefault = existing.isDefault || connection.isDefault;
+    existing.defaultBankName = existing.defaultBankName || connection.defaultBankName;
+    existing.lastSyncAt = [existing.lastSyncAt, connection.lastSyncAt].filter(Boolean).sort().pop() || null;
+    existing.lastCheckedAt = [existing.lastCheckedAt, connection.lastCheckedAt].filter(Boolean).sort().pop() || null;
+    existing.lastAttemptAt = [existing.lastAttemptAt, connection.lastAttemptAt].filter(Boolean).sort().pop() || null;
+    existing.lastHash = connection.lastHash || existing.lastHash;
+    existing.lastError = connection.lastError || existing.lastError;
+    existing.bankIds = Array.from(new Set(existing.bankIds.concat(connection.bankIds))).slice(0, 40);
+    existing.bankNames = Array.from(new Set(existing.bankNames.concat(connection.bankNames))).slice(0, 40);
+  });
+
+  const connections = Array.from(byId.values()).slice(0, maxConnections || 20);
+  if (connections.length) {
+    let defaultSeen = false;
+    connections.forEach((connection) => {
+      if (connection.isDefault && !defaultSeen) defaultSeen = true;
+      else connection.isDefault = false;
+    });
+    if (!defaultSeen) connections[0].isDefault = true;
+  }
+  return connections;
+}
+
+function getDefaultConnection(list) {
+  const connections = normalizeConnections(list);
+  return connections.find((connection) => connection.isDefault) || connections[0] || null;
+}
+
+function setDefaultConnection(list, connectionId) {
+  const connections = normalizeConnections(list);
+  if (!connections.some((connection) => connection.id === connectionId)) return connections;
+  return connections.map((connection) => Object.assign({}, connection, {
+    isDefault: connection.id === connectionId
+  }));
+}
+
+function hashCsvContent(text) {
+  const input = String(text == null ? '' : text);
+  let fnv = 0x811c9dc5;
+  let djb = 5381;
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    fnv ^= code;
+    fnv = Math.imul(fnv, 0x01000193);
+    djb = Math.imul(djb, 33) ^ code;
+  }
+  return input.length.toString(36) + '-' +
+    (fnv >>> 0).toString(16).padStart(8, '0') +
+    (djb >>> 0).toString(16).padStart(8, '0');
+}
+
+function banksForConnection(banks, connectionId) {
+  return (Array.isArray(banks) ? banks : []).filter((bank) => {
+    if (!bank || bank.origin !== 'sheets') return false;
+    if (bank.connectionId) return bank.connectionId === connectionId;
+    return Boolean(bank.source) && connectionKeyFromSource(bank.source) === connectionId;
+  });
+}
+
+function canonicalBanksSignature(banks) {
+  const canonical = (Array.isArray(banks) ? banks : [])
+    .map((bank) => ({
+      name: bank.name || '',
+      topic: bank.topic || '',
+      grade: bank.grade || '',
+      difficulty: bank.difficulty || '',
+      questions: (bank.questions || []).map((q) => ({
+        question: q.question,
+        type: q.type,
+        options: q.options,
+        correctIndex: q.correctIndex,
+        explanation: q.explanation || ''
+      }))
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return JSON.stringify(canonical);
+}
+
+function replaceBanksFromSource(existingBanks, newBanks, connectionId) {
+  const kept = (Array.isArray(existingBanks) ? existingBanks : []).filter((bank) => {
+    if (!bank || bank.origin !== 'sheets') return true;
+    if (bank.connectionId) return bank.connectionId !== connectionId;
+    return !(bank.source && connectionKeyFromSource(bank.source) === connectionId);
+  });
+  return (Array.isArray(newBanks) ? newBanks : []).concat(kept);
+}
+
+function migrateConnectionsFromBanks(banks, existingConnections, nowIso, maxConnections) {
+  const originalBanks = Array.isArray(banks) ? banks : [];
+  let connections = normalizeConnections(existingConnections, maxConnections);
+  const updatedBanks = originalBanks.map((bank) => Object.assign({}, bank));
+  let changed = JSON.stringify(connections) !== JSON.stringify(existingConnections || []);
+
+  const groups = new Map();
+  updatedBanks.forEach((bank) => {
+    if (!bank || bank.origin !== 'sheets' || bank.connectionOptOut) return;
+    const source = normalizeSheetSource(bank.source);
+    if (!source) return;
+    const key = bank.connectionId && connections.some((c) => c.id === bank.connectionId)
+      ? bank.connectionId
+      : connectionKeyFromSource(source);
+    if (!groups.has(key)) groups.set(key, { source, banks: [] });
+    groups.get(key).banks.push(bank);
+  });
+
+  groups.forEach((group, key) => {
+    let connection = connections.find((c) => c.id === key);
+    if (!connection) {
+      const syncTimes = group.banks.map((b) => validIsoOrNull(b.syncedAt)).filter(Boolean).sort();
+      connection = validateConnection({
+        id: key,
+        source: group.source,
+        defaultBankName: group.banks[0] ? group.banks[0].name : '',
+        autoSync: true,
+        isDefault: connections.length === 0,
+        lastSyncAt: syncTimes[syncTimes.length - 1] || null,
+        lastCheckedAt: syncTimes[syncTimes.length - 1] || null,
+        lastAttemptAt: syncTimes[syncTimes.length - 1] || null,
+        lastError: '',
+        lastHash: '',
+        bankIds: group.banks.map((b) => b.id),
+        bankNames: group.banks.map((b) => b.name)
+      });
+      connections.push(connection);
+      changed = true;
+    } else {
+      const bankIds = Array.from(new Set(connection.bankIds.concat(group.banks.map((b) => b.id))));
+      const bankNames = group.banks.map((b) => b.name).filter(Boolean);
+      if (JSON.stringify(bankIds) !== JSON.stringify(connection.bankIds) ||
+          JSON.stringify(bankNames) !== JSON.stringify(connection.bankNames)) {
+        connection.bankIds = bankIds.slice(0, 40);
+        connection.bankNames = Array.from(new Set(bankNames)).slice(0, 40);
+        changed = true;
+      }
+    }
+    group.banks.forEach((bank) => {
+      if (bank.connectionId !== key || bank.connectionOptOut) {
+        bank.connectionId = key;
+        bank.connectionOptOut = false;
+        changed = true;
+      }
+    });
+  });
+
+  connections = normalizeConnections(connections, maxConnections);
+  return { connections, banks: updatedBanks, changed };
+}
+
+function disconnectConnectionData(connections, banks, connectionId) {
+  const current = normalizeConnections(connections);
+  const removed = current.find((connection) => connection.id === connectionId) || null;
+  let remaining = current.filter((connection) => connection.id !== connectionId);
+  if (removed && removed.isDefault && remaining.length) {
+    remaining = remaining.map((connection, index) => Object.assign({}, connection, {
+      isDefault: index === 0
+    }));
+  }
+  const updatedBanks = (Array.isArray(banks) ? banks : []).map((bank) => {
+    if (!bank || bank.origin !== 'sheets') return bank;
+    const belongs = bank.connectionId === connectionId ||
+      (!bank.connectionId && bank.source && connectionKeyFromSource(bank.source) === connectionId);
+    if (!belongs) return bank;
+    return Object.assign({}, bank, {
+      source: null,
+      connectionId: null,
+      connectionOptOut: true
+    });
+  });
+  return { connections: normalizeConnections(remaining), banks: updatedBanks, removed };
+}
+
+function setConnectionAutoSyncData(connections, connectionId, autoSync) {
+  return normalizeConnections(connections).map((connection) => (
+    connection.id === connectionId
+      ? Object.assign({}, connection, { autoSync: Boolean(autoSync) })
+      : connection
+  ));
+}
+
+function shouldSyncConnection(connection, options) {
+  const opts = options || {};
+  if (!connection) return { ok: false, reason: 'not-found' };
+  if (opts.online === false) return { ok: false, reason: 'offline' };
+  if (opts.inGame) return { ok: false, reason: 'in-game' };
+  if (!opts.manual && !connection.autoSync) return { ok: false, reason: 'paused' };
+  if (!opts.manual && connection.lastAttemptAt) {
+    const elapsed = Number(opts.nowMs || Date.now()) - Date.parse(connection.lastAttemptAt);
+    if (elapsed >= 0 && elapsed < (opts.minIntervalMs || 60000)) {
+      return { ok: false, reason: 'too-soon' };
+    }
+  }
+  return { ok: true, reason: '' };
+}
+
+function sheetIdPrefix(source) {
+  const normalized = normalizeSheetSource(source) || {};
+  return 'sheets-' + hashString(normalized.id || normalized.url || normalized.original || 'planilha');
+}
+
+function parseSheetCsvToBanks(csvText, info, defaultBankName, nowIso, connectionId, connectionOptOut) {
+  const source = normalizeSheetSource({
+    kind: info && info.kind,
+    id: info && info.id,
+    gid: info && info.gid,
+    sheetName: info && info.sheetName,
+    url: info && info.kind === 'csv' ? info.url : '',
+    original: info && info.original
+  });
+  const result = rowsToBanks(parseCsv(csvText), {
+    defaultBankName: cleanText(defaultBankName, 80),
+    idPrefix: sheetIdPrefix(source || info),
+    source,
+    connectionId: connectionId || null,
+    connectionOptOut: Boolean(connectionOptOut),
+    now: nowIso,
+    maxQuestionsPerBank: 200
+  });
+  return { source, result };
+}
+
+async function syncConnectionData(args) {
+  const connection = validateConnection(args && args.connection);
+  const banks = Array.isArray(args && args.banks) ? args.banks : [];
+  const nowIso = validIsoOrNull(args && args.nowIso) || new Date().toISOString();
+  const nowMs = Date.parse(nowIso);
+  if (!connection) {
+    return { ok: false, skipped: true, reason: 'not-found', changed: false, connection: null, banks };
+  }
+
+  const decision = shouldSyncConnection(connection, {
+    manual: Boolean(args.manual),
+    online: args.online,
+    inGame: Boolean(args.inGame),
+    nowMs,
+    minIntervalMs: args.minIntervalMs
+  });
+  if (!decision.ok) {
+    return { ok: false, skipped: true, reason: decision.reason, changed: false, connection, banks };
+  }
+
+  const candidate = Object.assign({}, connection, { lastAttemptAt: nowIso });
+  try {
+    const csvText = await fetchSheetCsv(connection.source, args.fetchImpl, {
+      cacheBust: args.cacheBust === undefined ? nowMs : args.cacheBust
+    });
+    const hash = hashCsvContent(csvText);
+    const oldBanks = banksForConnection(banks, connection.id);
+    const existingIds = new Set(banks.map((bank) => bank && bank.id));
+    const missingBank = connection.bankIds.some((id) => !existingIds.has(id));
+
+    if (connection.lastHash && hash === connection.lastHash && !missingBank) {
+      candidate.lastCheckedAt = nowIso;
+      candidate.lastError = '';
+      return { ok: true, skipped: false, changed: false, connection: candidate, banks, hash };
+    }
+
+    const parsed = parseSheetCsvToBanks(
+      csvText,
+      connection.source,
+      connection.defaultBankName,
+      nowIso,
+      connection.id,
+      false
+    );
+    const result = parsed.result;
+    if (result.fatal) {
+      const err = new Error(result.fatal);
+      err.code = 'SHEET_INVALID_FORMAT';
+      throw err;
+    }
+    if (!result.banks.length || result.imported === 0) {
+      const err = new Error('Não encontrei nenhuma pergunta válida nessa aba. Confira as colunas do modelo: pergunta, alternativas, resposta_correta e explicacao.');
+      err.code = 'SHEET_NO_VALID_QUESTIONS';
+      throw err;
+    }
+
+    candidate.lastHash = hash;
+    candidate.lastCheckedAt = nowIso;
+    candidate.lastError = '';
+    candidate.bankIds = result.banks.map((bank) => bank.id);
+    candidate.bankNames = result.banks.map((bank) => bank.name);
+
+    if (oldBanks.length &&
+        canonicalBanksSignature(oldBanks) === canonicalBanksSignature(result.banks)) {
+      return { ok: true, skipped: false, changed: false, connection: candidate, banks, hash, result };
+    }
+
+    const merged = replaceBanksFromSource(banks, result.banks, connection.id);
+    const maxImported = args.maxImportedBanks || 40;
+    if (merged.length > maxImported) {
+      const err = new Error('Limite de ' + maxImported + ' bancos salvos atingido. Apague um banco antigo e tente de novo.');
+      err.code = 'BANKS_LIMIT';
+      throw err;
+    }
+    candidate.lastSyncAt = nowIso;
+    return { ok: true, skipped: false, changed: true, connection: candidate, banks: merged, hash, result };
+  } catch (err) {
+    candidate.lastCheckedAt = nowIso;
+    candidate.lastError = cleanText(
+      err && err.message ? err.message : 'Não consegui sincronizar a planilha.',
+      300
+    );
+    return {
+      ok: false,
+      skipped: false,
+      changed: false,
+      connection: candidate,
+      banks,
+      error: candidate.lastError,
+      code: err && err.code ? err.code : 'SHEET_SYNC_ERROR'
+    };
+  }
+}
+
+function createSheetSyncCoordinator(deps) {
+  const inFlight = new Map();
+  const syncingIds = new Set();
+  let autoRunning = null;
+  let pendingAutoSync = false;
+  let sessionAutoAnnounced = false;
+  let lastAutoAttemptAt = 0;
+
+  function nowIso() {
+    const value = deps.nowFn ? deps.nowFn() : new Date();
+    if (value instanceof Date) return value.toISOString();
+    if (typeof value === 'number') return new Date(value).toISOString();
+    return validIsoOrNull(value) || new Date().toISOString();
+  }
+
+  function saveResult(result, fallbackError) {
+    if (result && typeof result === 'object' && 'ok' in result) return result;
+    return { ok: true };
+  }
+
+  function syncOne(connectionId, options) {
+    const opts = options || {};
+    if (inFlight.has(connectionId)) return inFlight.get(connectionId);
+
+    syncingIds.add(connectionId);
+    const promise = (async () => {
+      try {
+        const connections = normalizeConnections(deps.loadConnections(), deps.maxConnections);
+        const connection = connections.find((c) => c.id === connectionId);
+        if (!connection) {
+          return { ok: false, skipped: true, reason: 'not-found', changed: false };
+        }
+        const attemptIso = nowIso();
+        if (!opts.manual) lastAutoAttemptAt = Date.parse(attemptIso);
+        if (deps.onChange) deps.onChange({ type: 'start', connectionId });
+
+        const banks = deps.loadBanks();
+        const result = await syncConnectionData({
+          connection,
+          banks,
+          fetchImpl: deps.fetchImpl,
+          nowIso: attemptIso,
+          manual: Boolean(opts.manual),
+          online: deps.isOnline ? deps.isOnline() : true,
+          inGame: deps.isGameActive ? deps.isGameActive() : false,
+          minIntervalMs: deps.minAutoIntervalMs,
+          maxImportedBanks: deps.maxImportedBanks
+        });
+
+        if (result.skipped) {
+          if (result.reason === 'in-game' && !opts.manual) pendingAutoSync = true;
+          return result;
+        }
+
+        let finalResult = result;
+        if (result.changed) {
+          const savedBanks = saveResult(
+            deps.saveBanks(result.banks),
+            'Não consegui salvar os bancos neste aparelho.'
+          );
+          if (!savedBanks.ok) {
+            const errorConnection = Object.assign({}, connection, {
+              lastAttemptAt: attemptIso,
+              lastCheckedAt: attemptIso,
+              lastError: cleanText(savedBanks.error || 'Não consegui salvar os bancos neste aparelho.', 300)
+            });
+            const updated = connections.map((c) => c.id === connectionId ? errorConnection : c);
+            deps.saveConnections(updated);
+            finalResult = {
+              ok: false,
+              skipped: false,
+              changed: false,
+              connection: errorConnection,
+              banks,
+              error: errorConnection.lastError,
+              code: 'BANKS_STORAGE_ERROR'
+            };
+            if (deps.onChange) deps.onChange({ type: 'finish', connectionId, result: finalResult });
+            return finalResult;
+          }
+          if (Array.isArray(savedBanks.banks)) finalResult = Object.assign({}, result, { banks: savedBanks.banks });
+        }
+
+        const updatedConnections = connections.map((c) =>
+          c.id === connectionId ? finalResult.connection : c);
+        const savedConnections = saveResult(
+          deps.saveConnections(updatedConnections),
+          'Não consegui salvar o registro da planilha conectada neste aparelho.'
+        );
+        if (!savedConnections.ok) {
+          finalResult = Object.assign({}, finalResult, {
+            storageWarning: savedConnections.error ||
+              'Não consegui salvar o registro da planilha conectada neste aparelho.'
+          });
+        }
+        if (deps.onChange) deps.onChange({ type: 'finish', connectionId, result: finalResult });
+        return finalResult;
+      } catch (err) {
+        const result = {
+          ok: false,
+          skipped: false,
+          changed: false,
+          error: cleanText(err && err.message ? err.message : 'Não consegui sincronizar a planilha.', 300)
+        };
+        if (deps.onChange) deps.onChange({ type: 'finish', connectionId, result });
+        return result;
+      } finally {
+        syncingIds.delete(connectionId);
+        inFlight.delete(connectionId);
+        if (deps.onChange) deps.onChange({ type: 'settled', connectionId });
+      }
+    })();
+
+    inFlight.set(connectionId, promise);
+    return promise;
+  }
+
+  async function syncAllAuto(reason) {
+    if (autoRunning) return autoRunning;
+    if (deps.isGameActive && deps.isGameActive()) {
+      pendingAutoSync = true;
+      return { deferred: true, reason: 'in-game', results: [] };
+    }
+    if (deps.isOnline && !deps.isOnline()) {
+      return { deferred: false, reason: 'offline', results: [] };
+    }
+    pendingAutoSync = false;
+    autoRunning = (async () => {
+      const connections = normalizeConnections(deps.loadConnections(), deps.maxConnections)
+        .filter((connection) => connection.autoSync);
+      const results = [];
+      for (const connection of connections) {
+        // Sequencial de propósito: evita escritas simultâneas no localStorage.
+        results.push(await syncOne(connection.id, { manual: false, reason }));
+      }
+      const summary = {
+        reason: reason || 'auto',
+        results,
+        successCount: results.filter((r) => r.ok).length,
+        failureCount: results.filter((r) => !r.ok && !r.skipped).length,
+        changedCount: results.filter((r) => r.ok && r.changed).length,
+        firstSession: false
+      };
+      if ((summary.changedCount > 0 || summary.successCount > 0) && !sessionAutoAnnounced) {
+        summary.firstSession = summary.changedCount === 0;
+        sessionAutoAnnounced = true;
+      }
+      if ((summary.changedCount > 0 || summary.firstSession) && deps.onAutoSummary) {
+        deps.onAutoSummary(summary);
+      }
+      return summary;
+    })();
+    try {
+      return await autoRunning;
+    } finally {
+      autoRunning = null;
+    }
+  }
+
+  return {
+    syncOne,
+    syncAllAuto,
+    flushPending: () => pendingAutoSync ? syncAllAuto('return-to-setup') : Promise.resolve(null),
+    isSyncing: (connectionId) => syncingIds.has(connectionId),
+    anySyncing: () => syncingIds.size > 0,
+    hasPending: () => pendingAutoSync,
+    lastAutoAttemptAt: () => lastAutoAttemptAt
+  };
+}
+
 /* __PURE_END__ */
 
 /* ---------------- bancos salvos neste aparelho ---------------- */
@@ -734,9 +1342,11 @@ function validateBank(raw) {
     demo: false,
     questions,
     sources: Array.isArray(raw.sources) ? raw.sources : [],
-    source: raw.source && typeof raw.source === 'object' ? raw.source : null,
-    syncedAt: raw.syncedAt || raw.createdAt || null,
-    createdAt: raw.createdAt || null
+    source: normalizeSheetSource(raw.source),
+    connectionId: cleanText(raw.connectionId, 500) || null,
+    connectionOptOut: Boolean(raw.connectionOptOut),
+    syncedAt: validIsoOrNull(raw.syncedAt) || validIsoOrNull(raw.createdAt),
+    createdAt: validIsoOrNull(raw.createdAt)
   };
 }
 
@@ -765,6 +1375,329 @@ function saveImportedBanks(banks) {
   } catch (e) {
     return { ok: false, error: 'Não consegui salvar neste aparelho (armazenamento cheio ou bloqueado). Apague bancos antigos ou libere espaço e tente de novo.' };
   }
+}
+
+/* ---------------- planilhas conectadas neste aparelho ---------------- */
+
+let connectionsCache = null;
+let connectionsStorageError = '';
+
+function saveConnections(list) {
+  const clean = normalizeConnections(list, MAX_CONNECTIONS);
+  connectionsCache = clean;
+  let serialized;
+  try {
+    serialized = JSON.stringify(clean);
+  } catch (e) {
+    connectionsStorageError = 'Não consegui preparar o registro das planilhas conectadas para salvar neste aparelho.';
+    return { ok: false, error: connectionsStorageError, connections: clean };
+  }
+  if (serialized.length > 500000) {
+    connectionsStorageError = 'O registro das planilhas conectadas ficou grande demais para este navegador. Desconecte uma planilha antiga e tente de novo.';
+    return { ok: false, error: connectionsStorageError, connections: clean };
+  }
+  try {
+    localStorage.setItem(CONNECTIONS_KEY, serialized);
+    connectionsStorageError = '';
+    return { ok: true, connections: clean };
+  } catch (e) {
+    connectionsStorageError = 'Não consegui salvar o registro das planilhas conectadas neste aparelho (armazenamento cheio ou bloqueado). Os bancos já baixados continuam jogáveis offline nesta sessão.';
+    return { ok: false, error: connectionsStorageError, connections: clean };
+  }
+}
+
+function loadConnections() {
+  if (connectionsCache) return connectionsCache;
+  let stored = [];
+  try {
+    const raw = localStorage.getItem(CONNECTIONS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    stored = Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    stored = [];
+    connectionsStorageError = 'Não consegui ler o registro das planilhas conectadas deste aparelho. Os bancos já baixados continuam jogáveis offline.';
+  }
+
+  const banks = loadImportedBanks();
+  const migration = migrateConnectionsFromBanks(
+    banks,
+    stored,
+    new Date().toISOString(),
+    MAX_CONNECTIONS
+  );
+  connectionsCache = migration.connections;
+
+  if (migration.changed) {
+    const banksChanged = JSON.stringify(migration.banks) !== JSON.stringify(banks);
+    if (banksChanged) {
+      const savedBanks = saveImportedBanks(migration.banks);
+      if (!savedBanks.ok) connectionsStorageError = savedBanks.error;
+    }
+    const savedConnections = saveConnections(migration.connections);
+    if (!savedConnections.ok && !connectionsStorageError) {
+      connectionsStorageError = savedConnections.error;
+    }
+  }
+  return connectionsCache;
+}
+
+function isGameActive() {
+  return !els.gameScreen.hidden || !els.endScreen.hidden;
+}
+
+function setConnectionStatus(text, kind) {
+  if (!els.connectionStatus) return;
+  els.connectionStatus.textContent = text || '';
+  els.connectionStatus.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+const sheetSync = createSheetSyncCoordinator({
+  loadConnections,
+  saveConnections,
+  loadBanks: loadImportedBanks,
+  saveBanks: saveImportedBanks,
+  nowFn: () => new Date(),
+  isOnline: () => navigator.onLine,
+  isGameActive,
+  minAutoIntervalMs: MIN_AUTO_SYNC_INTERVAL_MS,
+  maxImportedBanks: MAX_IMPORTED_BANKS,
+  maxConnections: MAX_CONNECTIONS,
+  onChange: () => {
+    renderBanks();
+    renderConnections();
+  },
+  onAutoSummary: (summary) => {
+    if (summary.changedCount > 0) {
+      const text = summary.changedCount === 1
+        ? 'Planilha sincronizada automaticamente: os bancos offline foram atualizados.'
+        : summary.changedCount + ' planilhas sincronizadas automaticamente: os bancos offline foram atualizados.';
+      setBankStatus(text);
+      setConnectionStatus(text);
+    } else if (summary.firstSession) {
+      const text = 'Planilha conectada verificada: os bancos offline já estão atualizados.';
+      setConnectionStatus(text);
+    }
+  }
+});
+
+function connectionDisplayName(connection) {
+  if (connection.bankNames && connection.bankNames.length) {
+    return connection.bankNames.join(', ');
+  }
+  if (connection.defaultBankName) return connection.defaultBankName;
+  if (connection.source && connection.source.sheetName) {
+    return 'Planilha do Google Sheets — aba ' + connection.source.sheetName;
+  }
+  return 'Planilha do Google Sheets';
+}
+
+function formatDateTime(value) {
+  return value ? new Date(value).toLocaleString('pt-BR') : '';
+}
+
+async function syncConnectionManually(connection) {
+  if (!navigator.onLine) {
+    setConnectionStatus('Você está offline. A sincronização roda sozinha quando a internet voltar; os bancos já baixados continuam jogáveis.', 'error');
+    return;
+  }
+  setConnectionStatus('Sincronizando “' + connectionDisplayName(connection) + '” com o Google Sheets…', 'loading');
+  const result = await sheetSync.syncOne(connection.id, { manual: true });
+  if (result.ok && result.changed) {
+    setConnectionStatus('Pronto! A planilha foi sincronizada e os bancos offline foram atualizados.');
+    setBankStatus('Bancos atualizados a partir do Google Sheets.');
+  } else if (result.ok) {
+    setConnectionStatus('Tudo atualizado: a planilha não mudou desde a última sincronização.');
+  } else if (result.skipped && result.reason === 'in-game') {
+    setConnectionStatus('A sincronização foi adiada para não interromper a partida. Ela roda ao voltar à tela inicial.', 'error');
+  } else {
+    setConnectionStatus(
+      (result.error || 'Não consegui sincronizar a planilha.') +
+      ' Os bancos já baixados continuam jogáveis offline.',
+      'error'
+    );
+  }
+  if (result.storageWarning) setConnectionStatus(result.storageWarning, 'error');
+  renderBanks();
+  renderConnections();
+}
+
+function toggleConnectionAutoSync(connection) {
+  const nextAutoSync = !connection.autoSync;
+  const updated = setConnectionAutoSyncData(loadConnections(), connection.id, nextAutoSync);
+  const saved = saveConnections(updated);
+  renderConnections();
+  if (!saved.ok) {
+    setConnectionStatus(saved.error, 'error');
+    return;
+  }
+  if (!nextAutoSync) {
+    setConnectionStatus('Sincronização automática pausada para “' + connectionDisplayName(connection) + '”. Os bancos já baixados continuam offline e você ainda pode sincronizar manualmente.');
+    return;
+  }
+  setConnectionStatus('Sincronização automática retomada para “' + connectionDisplayName(connection) + '”.');
+  if (navigator.onLine && !isGameActive()) {
+    const current = loadConnections().find((c) => c.id === connection.id);
+    if (current) syncConnectionManually(current);
+  }
+}
+
+function makeConnectionDefault(connection) {
+  const updated = setDefaultConnection(loadConnections(), connection.id);
+  const saved = saveConnections(updated);
+  renderConnections();
+  setConnectionStatus(
+    saved.ok
+      ? '“' + connectionDisplayName(connection) + '” agora é a planilha padrão.'
+      : saved.error,
+    saved.ok ? '' : 'error'
+  );
+}
+
+function disconnectConnection(connection) {
+  const data = disconnectConnectionData(loadConnections(), loadImportedBanks(), connection.id);
+  const savedBanks = saveImportedBanks(data.banks);
+  if (!savedBanks.ok) {
+    setConnectionStatus(savedBanks.error, 'error');
+    return;
+  }
+  const savedConnections = saveConnections(data.connections);
+  renderBanks();
+  renderConnections();
+  if (!savedConnections.ok) {
+    setConnectionStatus(savedConnections.error, 'error');
+    return;
+  }
+  const promoted = getDefaultConnection(data.connections);
+  setConnectionStatus(
+    'Planilha desconectada e link removido deste aparelho. Os bancos já baixados continuam jogáveis offline até você apagá-los.' +
+    (connection.isDefault && promoted
+      ? ' “' + connectionDisplayName(promoted) + '” virou a nova planilha padrão.'
+      : '')
+  );
+}
+
+function renderConnections() {
+  if (!els.connectionsPanel || !els.connectionList) return;
+  const connections = loadConnections();
+  const defaultConnection = getDefaultConnection(connections);
+
+  if (els.defaultSheetStatus) {
+    if (!defaultConnection) {
+      els.defaultSheetStatus.textContent =
+        'Nenhuma planilha conectada ainda — crie uma nova ou cole o link da sua planilha abaixo para conectar.';
+    } else {
+      const parts = ['Planilha padrão atual: ' + connectionDisplayName(defaultConnection)];
+      if (defaultConnection.source && defaultConnection.source.sheetName) {
+        parts.push('aba ' + defaultConnection.source.sheetName);
+      }
+      if (defaultConnection.lastSyncAt) {
+        parts.push('última sincronização em ' + formatDateTime(defaultConnection.lastSyncAt));
+      } else if (defaultConnection.lastCheckedAt) {
+        parts.push('verificada em ' + formatDateTime(defaultConnection.lastCheckedAt));
+      }
+      parts.push(defaultConnection.autoSync
+        ? 'sincronização automática ligada'
+        : 'sincronização automática pausada');
+      els.defaultSheetStatus.textContent = parts.join(' · ') + '.';
+    }
+  }
+
+  if (els.openDefaultSheetBtn) {
+    const openUrl = defaultConnection ? sheetOpenUrl(defaultConnection.source) : '';
+    els.openDefaultSheetBtn.disabled = !openUrl;
+    els.openDefaultSheetBtn.title = openUrl
+      ? ''
+      : 'Nenhuma planilha conectada ainda — crie uma ou cole o link abaixo.';
+    els.openDefaultSheetBtn.dataset.openUrl = openUrl || '';
+  }
+
+  els.connectionsPanel.hidden = connections.length === 0;
+  els.connectionList.innerHTML = '';
+  if (connectionsStorageError && !els.connectionStatus.textContent) {
+    setConnectionStatus(connectionsStorageError, 'error');
+  }
+
+  connections.forEach((connection) => {
+    const li = document.createElement('li');
+    li.className = 'saved-item bank-item connection-item';
+
+    const info = document.createElement('div');
+    info.className = 'bank-info';
+    const title = document.createElement('strong');
+    title.textContent = connectionDisplayName(connection) +
+      (connection.isDefault ? ' · Planilha padrão' : '');
+    const meta = document.createElement('small');
+    const syncing = sheetSync.isSyncing(connection.id);
+    const parts = [
+      syncing
+        ? 'Sincronizando agora…'
+        : (connection.autoSync ? 'Automática ligada' : 'Automática pausada')
+    ];
+    if (connection.source && connection.source.sheetName) {
+      parts.push('aba ' + connection.source.sheetName);
+    }
+    if (connection.lastSyncAt) {
+      parts.push('última sincronização em ' + formatDateTime(connection.lastSyncAt));
+    }
+    if (connection.lastCheckedAt && connection.lastCheckedAt !== connection.lastSyncAt) {
+      parts.push('verificado em ' + formatDateTime(connection.lastCheckedAt));
+    }
+    if (connection.lastError) parts.push('último erro: ' + connection.lastError);
+    meta.textContent = parts.join(' · ');
+    info.append(title, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'saved-actions';
+
+    const syncBtn = document.createElement('button');
+    syncBtn.type = 'button';
+    syncBtn.className = 'secondary-btn';
+    syncBtn.textContent = syncing ? 'Sincronizando…' : 'Sincronizar agora';
+    syncBtn.disabled = syncing || !navigator.onLine;
+    syncBtn.title = navigator.onLine ? '' : 'Precisa de internet para sincronizar';
+    syncBtn.addEventListener('click', () => syncConnectionManually(connection));
+    actions.appendChild(syncBtn);
+
+    if (!connection.isDefault) {
+      const defaultBtn = document.createElement('button');
+      defaultBtn.type = 'button';
+      defaultBtn.className = 'ghost-btn';
+      defaultBtn.textContent = 'Definir como padrão';
+      defaultBtn.disabled = syncing;
+      defaultBtn.addEventListener('click', () => makeConnectionDefault(connection));
+      actions.appendChild(defaultBtn);
+    }
+
+    const pauseBtn = document.createElement('button');
+    pauseBtn.type = 'button';
+    pauseBtn.className = 'ghost-btn';
+    pauseBtn.textContent = connection.autoSync ? 'Pausar automática' : 'Retomar automática';
+    pauseBtn.disabled = syncing;
+    pauseBtn.addEventListener('click', () => toggleConnectionAutoSync(connection));
+    actions.appendChild(pauseBtn);
+
+    const openUrl = sheetOpenUrl(connection.source);
+    if (openUrl) {
+      const openLink = document.createElement('a');
+      openLink.className = 'ghost-btn link-btn';
+      openLink.href = openUrl;
+      openLink.target = '_blank';
+      openLink.rel = 'noopener noreferrer';
+      openLink.textContent = 'Abrir planilha';
+      actions.appendChild(openLink);
+    }
+
+    const disconnectBtn = document.createElement('button');
+    disconnectBtn.type = 'button';
+    disconnectBtn.className = 'ghost-btn danger';
+    disconnectBtn.textContent = 'Desconectar';
+    disconnectBtn.disabled = syncing;
+    disconnectBtn.addEventListener('click', () => disconnectConnection(connection));
+    actions.appendChild(disconnectBtn);
+
+    li.append(info, actions);
+    els.connectionList.appendChild(li);
+  });
 }
 
 function originLabel(bank) {
@@ -823,6 +1756,10 @@ function playBank(bank) {
 }
 
 function deleteBank(bank) {
+  if (sheetSync.anySyncing()) {
+    setBankStatus('Aguarde a sincronização terminar para apagar bancos.', 'error');
+    return;
+  }
   if (bank.origin === 'ia') {
     const savedId = bank.id.replace(/^ia-/, '');
     try {
@@ -834,42 +1771,84 @@ function deleteBank(bank) {
   } else if (bank.origin === 'sheets') {
     const result = saveImportedBanks(loadImportedBanks().filter((b) => b.id !== bank.id));
     if (!result.ok) { setBankStatus(result.error, 'error'); return; }
+    if (bank.connectionId) {
+      const updated = loadConnections().map((connection) => {
+        if (connection.id !== bank.connectionId) return connection;
+        const remainingBanks = result.banks.filter((b) => b.connectionId === connection.id);
+        return Object.assign({}, connection, {
+          bankIds: remainingBanks.map((b) => b.id),
+          bankNames: remainingBanks.map((b) => b.name)
+        });
+      });
+      saveConnections(updated);
+    }
   } else {
     return; // bancos prontos não podem ser apagados
   }
-  setBankStatus('Banco “' + bank.name + '” apagado deste aparelho.');
+  setBankStatus(
+    'Banco “' + bank.name + '” apagado deste aparelho.' +
+    (bank.connectionId
+      ? ' Se ele continuar na planilha conectada, uma sincronização com mudança na planilha pode trazê-lo de volta; para impedir, desconecte a planilha ou apague o banco dela.'
+      : '')
+  );
   renderBanks();
+  renderConnections();
 }
 
-function mergeImportedBanks(newBanks) {
-  const existing = loadImportedBanks();
-  const newIds = new Set(newBanks.map((b) => b.id));
-  const merged = newBanks.concat(existing.filter((b) => !newIds.has(b.id)));
-  if (merged.length > MAX_IMPORTED_BANKS) {
-    return { ok: false, error: 'Limite de ' + MAX_IMPORTED_BANKS + ' bancos salvos atingido. Apague um banco antigo e tente de novo.' };
-  }
-  return saveImportedBanks(merged);
-}
-
-async function importSheetData(info, defaultBankName) {
-  const csvText = await fetchSheetCsv(info);
-  const rows = parseCsv(csvText);
-  const source = {
+async function importSheetData(info, defaultBankName, options) {
+  const opts = options || {};
+  const autoSync = opts.autoSync !== false;
+  const nowIso = new Date().toISOString();
+  const source = normalizeSheetSource({
     kind: info.kind,
     id: info.id || '',
     gid: info.gid || '',
     sheetName: info.sheetName || '',
     url: info.kind === 'csv' ? info.url : '',
     original: info.original || ''
-  };
-  const idPrefix = 'sheets-' + hashString(info.id || info.url || info.original || 'planilha');
-  const result = rowsToBanks(rows, {
-    defaultBankName: String(defaultBankName || '').trim(),
-    idPrefix,
-    source,
-    now: new Date().toISOString(),
-    maxQuestionsPerBank: MAX_QUESTIONS_PER_BANK
   });
+  if (!source) {
+    const err = new Error('Esse link não parece ser de uma planilha do Google Sheets. Copie o link pelo botão Compartilhar da planilha e cole aqui.');
+    err.code = 'INVALID_SHEET_LINK';
+    throw err;
+  }
+  const connectionId = connectionKeyFromSource(source);
+  const existingConnections = loadConnections();
+  const existingConnection = existingConnections.find((c) => c.id === connectionId) || null;
+  const keepConnection = autoSync || Boolean(existingConnection);
+  if (autoSync && !existingConnection && existingConnections.length >= MAX_CONNECTIONS) {
+    const err = new Error('Limite de ' + MAX_CONNECTIONS + ' planilhas conectadas atingido. Desconecte uma planilha antiga ou desmarque a sincronização automática para importar uma única vez.');
+    err.code = 'CONNECTIONS_LIMIT';
+    throw err;
+  }
+
+  let csvText;
+  try {
+    csvText = await fetchSheetCsv(source);
+  } catch (err) {
+    if (existingConnection) {
+      const updated = existingConnections.map((connection) => connection.id === connectionId
+        ? Object.assign({}, connection, {
+            lastAttemptAt: nowIso,
+            lastCheckedAt: nowIso,
+            lastError: cleanText(err && err.message ? err.message : 'Não consegui baixar a planilha.', 300)
+          })
+        : connection);
+      saveConnections(updated);
+      renderConnections();
+    }
+    throw err;
+  }
+
+  const parsed = parseSheetCsvToBanks(
+    csvText,
+    source,
+    defaultBankName,
+    nowIso,
+    keepConnection ? connectionId : null,
+    !keepConnection
+  );
+  const result = parsed.result;
   if (result.fatal) {
     const err = new Error(result.fatal);
     err.code = 'SHEET_INVALID_FORMAT';
@@ -880,13 +1859,52 @@ async function importSheetData(info, defaultBankName) {
     err.code = 'SHEET_NO_VALID_QUESTIONS';
     throw err;
   }
-  const saved = mergeImportedBanks(result.banks);
-  if (!saved.ok) {
-    const err = new Error(saved.error);
+
+  const merged = replaceBanksFromSource(loadImportedBanks(), result.banks, connectionId);
+  if (merged.length > MAX_IMPORTED_BANKS) {
+    const err = new Error('Limite de ' + MAX_IMPORTED_BANKS + ' bancos salvos atingido. Apague um banco antigo e tente de novo.');
+    err.code = 'BANKS_LIMIT';
+    throw err;
+  }
+  const savedBanks = saveImportedBanks(merged);
+  if (!savedBanks.ok) {
+    const err = new Error(savedBanks.error);
     err.code = 'BANKS_STORAGE_ERROR';
     throw err;
   }
-  return result;
+
+  let connection = null;
+  let storageWarning = '';
+  if (keepConnection) {
+    connection = validateConnection({
+      id: connectionId,
+      source,
+      defaultBankName: cleanText(defaultBankName, 80) ||
+        (existingConnection ? existingConnection.defaultBankName : ''),
+      autoSync,
+      isDefault: existingConnection ? existingConnection.isDefault : existingConnections.length === 0,
+      lastSyncAt: nowIso,
+      lastCheckedAt: nowIso,
+      lastAttemptAt: nowIso,
+      lastError: '',
+      lastHash: hashCsvContent(csvText),
+      bankIds: result.banks.map((bank) => bank.id),
+      bankNames: result.banks.map((bank) => bank.name)
+    });
+    const updatedConnections = existingConnection
+      ? existingConnections.map((c) => c.id === connectionId ? connection : c)
+      : existingConnections.concat(connection);
+    const savedConnections = saveConnections(updatedConnections);
+    if (!savedConnections.ok) storageWarning = savedConnections.error;
+    connection = savedConnections.connections.find((c) => c.id === connectionId) || connection;
+  }
+
+  return Object.assign({}, result, {
+    connection,
+    autoSync: keepConnection ? autoSync : false,
+    connected: keepConnection,
+    storageWarning
+  });
 }
 
 function importSummaryText(result) {
@@ -897,12 +1915,24 @@ function importSummaryText(result) {
     text += ' ' + result.ignored + (result.ignored === 1 ? ' linha foi ignorada' : ' linhas foram ignoradas') +
       ' (inválida, duplicada ou acima do limite por banco).';
   }
-  text += ' Já pode jogar offline pela lista de bancos.';
+  if (result.connected && result.autoSync) {
+    text += ' Planilha conectada: ela sincroniza automaticamente quando houver internet' +
+      (result.connection && result.connection.isDefault ? ' e é a sua planilha padrão.' : '.');
+  } else if (result.connected) {
+    text += ' Planilha conectada com a sincronização automática pausada, como você escolheu. Você pode retomar no painel “Planilhas conectadas”.';
+  } else {
+    text += ' Importação única, sem sincronização automática. Já pode jogar offline pela lista de bancos.';
+  }
+  if (result.storageWarning) text += ' ' + result.storageWarning;
   return text;
 }
 
 async function handleSheetsImport(event) {
   event.preventDefault();
+  if (sheetSync.anySyncing()) {
+    setSheetStatus('Aguarde a sincronização atual terminar e tente importar de novo.', 'error');
+    return;
+  }
   if (!navigator.onLine) {
     setSheetStatus('Você está offline. Conecte-se à internet para baixar a planilha — depois o banco fica salvo para jogar sem internet.', 'error');
     return;
@@ -920,12 +1950,16 @@ async function handleSheetsImport(event) {
   els.importSheetBtn.textContent = 'Baixando a planilha…';
   setSheetStatus('Baixando as perguntas do Google Sheets…', 'loading');
   try {
-    const result = await importSheetData(info, els.bankNameInput.value);
+    const result = await importSheetData(info, els.bankNameInput.value, {
+      autoSync: !els.autoSyncCheckbox || els.autoSyncCheckbox.checked
+    });
     setSheetStatus(importSummaryText(result));
     renderBanks();
+    renderConnections();
     els.bankCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     setSheetStatus(err && err.message ? err.message : 'Não consegui importar a planilha. Confira o link e o compartilhamento e tente de novo.', 'error');
+    renderConnections();
   } finally {
     els.importSheetBtn.disabled = !navigator.onLine;
     els.importSheetBtn.textContent = 'Baixar e salvar para jogar offline';
@@ -934,7 +1968,14 @@ async function handleSheetsImport(event) {
 
 async function resyncBank(bank) {
   if (!navigator.onLine) {
-    setBankStatus('Você está offline. Conecte-se à internet para atualizar o banco do Google Sheets.', 'error');
+    setBankStatus('Você está offline. A sincronização roda sozinha quando a internet voltar; os bancos já baixados continuam jogáveis.', 'error');
+    return;
+  }
+  const connection = bank.connectionId
+    ? loadConnections().find((c) => c.id === bank.connectionId)
+    : null;
+  if (connection) {
+    await syncConnectionManually(connection);
     return;
   }
   if (!bank.source) {
@@ -943,17 +1984,10 @@ async function resyncBank(bank) {
   }
   setBankStatus('Atualizando “' + bank.name + '” a partir do Google Sheets…', 'loading');
   try {
-    const info = {
-      kind: bank.source.kind || 'sheet',
-      id: bank.source.id || '',
-      gid: bank.source.gid || '',
-      sheetName: bank.source.sheetName || '',
-      url: bank.source.url || '',
-      original: bank.source.original || ''
-    };
-    const result = await importSheetData(info, bank.name);
+    const result = await importSheetData(bank.source, bank.name, { autoSync: false });
     setBankStatus(importSummaryText(result));
     renderBanks();
+    renderConnections();
   } catch (err) {
     setBankStatus(err && err.message ? err.message : 'Não consegui atualizar o banco. Confira a conexão e o compartilhamento da planilha.', 'error');
   }
@@ -994,7 +2028,7 @@ function renderBanks() {
     play.addEventListener('click', () => playBank(bank));
     actions.appendChild(play);
 
-    if (bank.origin === 'sheets') {
+    if (bank.origin === 'sheets' && (bank.source || bank.connectionId)) {
       const sync = document.createElement('button');
       sync.type = 'button';
       sync.className = 'ghost-btn';
@@ -1022,6 +2056,7 @@ function renderBanks() {
 /* Compatibilidade: o restante do app chamava renderSaved(). */
 function renderSaved() {
   renderBanks();
+  renderConnections();
 }
 
 /* ---------------- tela do professor ---------------- */
@@ -1547,10 +2582,29 @@ function updateConnection() {
     ? 'Baixar e salvar para jogar offline'
     : 'Baixar do Sheets (precisa de internet)';
   renderBanks();
+  renderConnections();
 }
 
-window.addEventListener('online', updateConnection);
+window.addEventListener('online', () => {
+  updateConnection();
+  sheetSync.syncAllAuto('online');
+});
 window.addEventListener('offline', updateConnection);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !navigator.onLine || isGameActive()) return;
+  const now = Date.now();
+  const due = loadConnections().some((connection) => {
+    if (!connection.autoSync) return false;
+    if (!connection.lastAttemptAt) return true;
+    return now - Date.parse(connection.lastAttemptAt) >= AUTO_SYNC_INTERVAL_MS;
+  });
+  if (due) sheetSync.syncAllAuto('visibility');
+});
+
+setInterval(() => {
+  if (navigator.onLine) sheetSync.syncAllAuto('periodic');
+}, AUTO_SYNC_INTERVAL_MS);
 
 let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (event) => {
@@ -1579,6 +2633,18 @@ if ('serviceWorker' in navigator &&
 
 els.setupForm.addEventListener('submit', generateGame);
 els.sheetsForm.addEventListener('submit', handleSheetsImport);
+if (els.openDefaultSheetBtn) {
+  els.openDefaultSheetBtn.addEventListener('click', () => {
+    const defaultConnection = getDefaultConnection(loadConnections());
+    const openUrl = defaultConnection ? sheetOpenUrl(defaultConnection.source) : '';
+    if (!openUrl) {
+      setConnectionStatus('Nenhuma planilha conectada ainda — crie uma nova ou cole o link da sua planilha abaixo para conectar.', 'error');
+      if (els.sheetUrlInput) els.sheetUrlInput.focus();
+      return;
+    }
+    window.open(openUrl, '_blank', 'noopener,noreferrer');
+  });
+}
 els.demoBtn.addEventListener('click', startDemo);
 els.muteBtn.addEventListener('click', () => {
   muted = !muted;
@@ -1588,4 +2654,8 @@ els.muteBtn.addEventListener('click', () => {
 
 renderIdeas();
 updateMuteBtn();
+loadConnections();
 updateConnection();
+setTimeout(() => {
+  if (navigator.onLine) sheetSync.syncAllAuto('open');
+}, 1200);

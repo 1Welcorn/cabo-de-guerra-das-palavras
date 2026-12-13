@@ -35,7 +35,7 @@
         <p class="lead">Escreva o tema da aula e a IA monta as perguntas. Depois é só dividir a turma em dois times e projetar na lousa. Sem internet? Use o <strong>banco de perguntas (offline)</strong> logo abaixo.</p>
 
         <div id="offlineNotice" class="offline-notice" hidden>
-          <strong>Você está offline.</strong> A geração com IA e a sincronização com o Google Sheets precisam de internet, mas os bancos já salvos neste aparelho funcionam normalmente.
+          <strong>Você está offline.</strong> A geração com IA precisa de internet e a sincronização automática com o Google Sheets fica aguardando a conexão voltar, mas os bancos já salvos neste aparelho funcionam normalmente.
         </div>
 
         <form id="setupForm" novalidate>
@@ -131,13 +131,38 @@
       </div>
 
       <div id="sheetsCard" class="setup-card">
-        <h2>Trazer perguntas do Google Sheets</h2>
-        <p class="lead">Prepare a planilha uma vez, com internet, e jogue offline quantas vezes quiser. Não precisa de chave de API nem de login no jogo.</p>
+        <h2>Configurações da planilha</h2>
+        <p class="lead">Prepare a planilha uma vez, com internet, e jogue offline quantas vezes quiser. Não precisa de chave de API nem de login no jogo. Se deixar a sincronização automática ligada, o jogo confere a planilha quando houver internet e atualiza os bancos salvos neste aparelho.</p>
+
+        <div class="sheet-settings" aria-labelledby="sheetSettingsTitle">
+          <h3 id="sheetSettingsTitle">Planilha padrão</h3>
+          <p id="defaultSheetStatus" class="default-sheet-status" role="status" aria-live="polite">
+            Nenhuma planilha conectada ainda — crie uma nova ou cole o link da sua planilha abaixo para conectar.
+          </p>
+          <div class="sheet-settings-actions">
+            <button id="openDefaultSheetBtn" class="secondary-btn" type="button" disabled
+                    title="Nenhuma planilha conectada ainda — crie uma ou cole o link abaixo.">
+              Abrir planilha padrão
+            </button>
+            <a id="createSheetLink" class="secondary-btn link-btn" href="https://sheets.new"
+               target="_blank" rel="noopener noreferrer">Criar uma planilha nova</a>
+            <a id="downloadTemplateLink" class="ghost-btn link-btn"
+               href="modelo-banco-perguntas.csv" download>Baixar modelo de planilha</a>
+          </div>
+          <p class="settings-note">
+            <strong>Criar uma planilha nova</strong> abre uma planilha em branco na sua conta Google — ela não nasce preenchida, porque o jogo não faz login no Google.
+            Para deixar pronta: baixe o modelo, na planilha nova use <strong>Arquivo → Importar</strong> para trazer o modelo,
+            compartilhe como <strong>“Qualquer pessoa com o link” (Leitor)</strong>, volte ao jogo e cole o link abaixo para conectar e sincronizar.
+          </p>
+        </div>
+
+        <h3 class="sheets-subtitle">Trazer perguntas do Google Sheets</h3>
         <ol class="steps-list">
           <li>Baixe o modelo: <a href="modelo-banco-perguntas.csv" download>modelo-banco-perguntas.csv</a>.</li>
           <li>No Google Sheets, crie uma planilha e importe o modelo (<strong>Arquivo → Importar</strong>), ou copie as colunas dele. Edite as perguntas à vontade — linhas com nomes diferentes na coluna <code>banco</code> viram bancos separados.</li>
           <li>Compartilhe a planilha como <strong>“Qualquer pessoa com o link”</strong>, na função <strong>Leitor</strong> (botão Compartilhar).</li>
-          <li>Cole o link da planilha aqui embaixo, ainda com internet, e baixe o banco para este aparelho.</li>
+          <li>Cole o link da planilha aqui embaixo, ainda com internet, e baixe o banco para este aparelho. A primeira planilha conectada vira a <strong>planilha padrão</strong>; se conectar outra, você pode trocar a padrão no painel “Planilhas conectadas”.</li>
+          <li>Com a sincronização automática ligada, mudanças na planilha chegam sozinhas ao jogo quando houver internet. Sem internet, ele usa a última cópia baixada.</li>
           <li>Depois disso, na escola sem internet, é só abrir o jogo e escolher o banco na lista acima.</li>
         </ol>
         <p class="warning-note"><strong>Atenção:</strong> quem tiver o link da planilha consegue ver as perguntas <em>e as respostas</em>. Não coloque dados pessoais de alunos na planilha e compartilhe o link só com quem deve ver o conteúdo.</p>
@@ -160,9 +185,23 @@
                      placeholder="Usado se a planilha não tiver a coluna banco">
             </label>
           </div>
+          <label class="checkbox-field" for="autoSyncCheckbox">
+            <input id="autoSyncCheckbox" name="autoSync" type="checkbox" checked>
+            <span>
+              <strong>Manter planilha conectada e sincronizar automaticamente quando houver internet</strong>
+              <small>O link fica guardado só neste aparelho. Ao abrir o jogo, ao voltar a internet e de tempos em tempos, ele confere a planilha e atualiza os bancos salvos; offline, joga com a última cópia. Se desmarcar, importa uma única vez — e, se esta planilha já estiver conectada, a sincronização automática dela fica pausada.</small>
+            </span>
+          </label>
           <button id="importSheetBtn" class="secondary-btn import-btn" type="submit">Baixar e salvar para jogar offline</button>
           <p id="sheetStatus" class="status" role="status" aria-live="polite"></p>
         </form>
+
+        <div id="connectionsPanel" class="connections-panel" hidden>
+          <h3>Planilhas conectadas</h3>
+          <p class="lead connections-lead">Aqui você controla a sincronização de cada planilha, escolhe a padrão, pausa ou desconecta. Desconectar remove o link deste aparelho, mas mantém os bancos já baixados jogáveis offline.</p>
+          <p id="connectionStatus" class="status" role="status" aria-live="polite"></p>
+          <ul id="connectionList" class="saved-list"></ul>
+        </div>
       </div>
 
       <div class="how-card">

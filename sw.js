@@ -13,7 +13,7 @@
  *   (Google Sheets). O banco baixado da planilha é salvo explicitamente
  *   pelo app em localStorage, não aqui.
  */
-const CACHE_VERSION = 'v2-offline-sheets-1';
+const CACHE_VERSION = 'v3-auto-sync-default-sheet-1';
 const CACHE_NAME = 'cabo-de-guerra-' + CACHE_VERSION;
 const APP_SHELL = [
   './',
