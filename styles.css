@@ -699,15 +699,31 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   flex: none;
   align-items: center;
   margin-bottom: 0;
+  gap: 10px;
 }
-#gameScreen .game-head h2 { font-size: clamp(1.25rem, 3.2vh, 2rem); line-height: 1.12; }
-#gameScreen .game-meta {
-  margin-top: 2px;
-  font-size: clamp(0.82rem, 1.8vh, 0.98rem);
+#gameScreen .game-head > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+#gameScreen .game-head h2 {
+  flex: none;
+  max-width: 42vw;
+  font-size: clamp(1.12rem, 2.5vh, 1.55rem);
+  line-height: 1.12;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 58vw;
+}
+#gameScreen .game-meta {
+  margin-top: 0;
+  font-size: clamp(0.78rem, 1.65vh, 0.92rem);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 #gameScreen .teacher-controls { flex: none; }
 #gameScreen .teacher-controls .ghost-btn {
@@ -816,27 +832,73 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
 }
 #gameScreen .panel-question {
   flex: none;
-  min-height: 2.7em;
-  max-height: 4.6em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 2.55em;
+  max-height: 5em;
   overflow-y: auto;
   margin-bottom: clamp(8px, 1.6vh, 14px);
-  padding: clamp(10px, 2vh, 16px);
-  font-size: clamp(1.12rem, 3vh, 1.6rem);
+  padding: clamp(12px, 2.2vh, 20px) clamp(14px, 2vw, 26px);
+  font-size: clamp(1.35rem, 1.15vw + 2.1vh, 2.15rem);
+  line-height: 1.28;
   box-shadow: inset 0 0 0 1px var(--border);
+}
+#gameScreen .panel-question.question-long {
+  justify-content: flex-start;
+  text-align: left;
+  font-size: clamp(1.08rem, 0.75vw + 1.7vh, 1.5rem);
+  line-height: 1.38;
 }
 #gameScreen .options {
   flex: 1 1 auto;
   min-height: 0;
+  grid-template-columns: 1fr 1fr;
   grid-auto-rows: 1fr;
-  gap: clamp(7px, 1.4vh, 12px);
+  align-content: stretch;
+  gap: clamp(8px, 1.5vh, 14px);
+}
+#gameScreen .options-boolean {
+  grid-template-rows: minmax(150px, 38vh);
+  align-content: center;
 }
 #gameScreen .option-btn {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 48px;
   height: 100%;
-  padding: 10px 44px 10px 16px;
-  font-size: clamp(1rem, 2.7vh, 1.3rem);
-  line-height: 1.25;
+  padding: 14px 42px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  font-size: clamp(1.05rem, 0.65vw + 2.15vh, 1.5rem);
+  line-height: 1.28;
+}
+#gameScreen .options-boolean .option-btn {
+  flex-direction: column;
+  gap: clamp(8px, 1.8vh, 16px);
+  padding: 18px 42px;
+  font-size: clamp(1.7rem, 1.2vw + 3.4vh, 2.8rem);
+  font-weight: 900;
+}
+#gameScreen .options-boolean .option-btn::before {
+  content: attr(data-mark);
+  display: grid;
+  place-items: center;
+  width: clamp(48px, 7vh, 72px);
+  height: clamp(48px, 7vh, 72px);
+  border-radius: 50%;
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  font-size: clamp(1.35rem, 3.4vh, 2rem);
+  line-height: 1;
+}
+#gameScreen .panel-red .options-boolean .option-btn::before {
+  background: #fde3e1;
+  color: var(--red-dark);
 }
 #gameScreen .option-btn:active:not(:disabled) { transform: scale(0.985); }
 #gameScreen .option-btn:disabled { opacity: 1; cursor: default; }
@@ -964,22 +1026,37 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   #gameScreen .panel-name { font-size: 1rem; margin-bottom: 5px; }
   #gameScreen .panel-question {
     min-height: 2.35em;
-    max-height: 3.4em;
+    max-height: 3.6em;
     padding: 8px 10px;
     margin-bottom: 7px;
-    font-size: 1.02rem;
+    font-size: 1.14rem;
   }
+  #gameScreen .panel-question.question-long { font-size: 0.98rem; }
   #gameScreen .options {
     grid-template-columns: 1fr 1fr;
     grid-auto-rows: 1fr;
     gap: 7px;
   }
+  #gameScreen .options-boolean {
+    grid-template-rows: minmax(92px, 1fr);
+    align-content: stretch;
+  }
   #gameScreen .option-btn {
     min-height: 48px;
-    padding: 8px 30px 8px 10px;
-    font-size: 0.98rem;
+    padding: 8px 28px;
+    font-size: 1rem;
     border-width: 2px;
     border-radius: 11px;
+  }
+  #gameScreen .options-boolean .option-btn {
+    gap: 5px;
+    padding: 8px 24px;
+    font-size: 1.38rem;
+  }
+  #gameScreen .options-boolean .option-btn::before {
+    width: 38px;
+    height: 38px;
+    font-size: 1.08rem;
   }
   #gameScreen .option-btn.correct::after,
   #gameScreen .option-btn.wrong::after { right: 8px; }
@@ -1011,19 +1088,35 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   #gameScreen .panel { padding: 9px; border-width: 2px; border-radius: 15px; }
   #gameScreen .panel-name { font-size: 1rem; margin-bottom: 4px; }
   #gameScreen .panel-question {
-    min-height: 2.2em;
-    max-height: 3.2em;
+    min-height: 1.75em;
+    max-height: 3.4em;
     padding: 7px 10px;
     margin-bottom: 7px;
-    font-size: 1rem;
+    font-size: 1.08rem;
   }
+  #gameScreen .panel-question.question-long { font-size: 0.94rem; }
   #gameScreen .options { grid-template-columns: 1fr 1fr; gap: 7px; }
+  #gameScreen .options-boolean {
+    grid-template-rows: minmax(64px, 1fr);
+    align-content: stretch;
+  }
   #gameScreen .option-btn {
     min-height: 48px;
-    padding: 7px 30px 7px 10px;
-    font-size: 0.96rem;
+    padding: 7px 28px;
+    font-size: 0.98rem;
     border-width: 2px;
     border-radius: 11px;
+  }
+  #gameScreen .options-boolean .option-btn {
+    flex-direction: row;
+    gap: 8px;
+    padding: 7px 26px;
+    font-size: 1.22rem;
+  }
+  #gameScreen .options-boolean .option-btn::before {
+    width: 34px;
+    height: 34px;
+    font-size: 0.98rem;
   }
   #gameScreen .option-btn.correct::after,
   #gameScreen .option-btn.wrong::after { right: 8px; }

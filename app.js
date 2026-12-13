@@ -3380,12 +3380,17 @@ function renderRound() {
 function renderPanel(side, q, order) {
   const { question, options, lock } = panelEls(side);
   question.textContent = q.question;
+  question.classList.toggle('question-long', q.question.length > 150);
   lock.hidden = true;
   options.innerHTML = '';
+  options.className = 'options ' + (q.type === 'boolean' ? 'options-boolean' : 'options-multiple');
   order.forEach((optionIndex) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'option-btn';
+    if (q.type === 'boolean') {
+      btn.dataset.mark = optionIndex === 0 ? 'V' : 'F';
+    }
     btn.textContent = q.options[optionIndex];
     btn.dataset.optionIndex = String(optionIndex);
     btn.setAttribute('aria-label', state.teamNames[side] + ': ' + q.options[optionIndex]);
