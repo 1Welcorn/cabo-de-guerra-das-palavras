@@ -16,7 +16,7 @@ Depois de gerar, o jogo mostra **todas as questões na ordem progressiva**, com 
 
 - **Editar** enunciado, textos das alternativas e explicação; **trocar qual alternativa é a correta**; adicionar/remover alternativa (2 a 4); **excluir** uma questão (com restaurar).
 - **Aprovar questão a questão** ou **“Aprovar todas as válidas”**. Aprovar exige enunciado preenchido, alternativas preenchidas e distintas e correta marcada; editar uma questão já aprovada desaprova ela até aprovar de novo. É preciso **pelo menos 4 aprovadas** para jogar/salvar — questões não aprovadas ou excluídas ficam de fora.
-- **“Aprovar e iniciar o jogo”** começa a partida com as aprovadas; **“Salvar aprovadas sem jogar”** guarda no banco offline para depois; **“Descartar e voltar”** apaga a revisão (com confirmação). As aprovadas salvas aparecem no banco offline com origem “Gerado com IA”, na ordem revisada, para rejogar sem chamar a IA.
+- **“Aprovar e iniciar o jogo”** começa a partida com as aprovadas; **“Salvar aprovadas sem jogar”** guarda no banco offline para depois (o rodapé da revisão mostra quantas aprovadas há/quantas faltam para o mínimo de 4, confirma “Salvo ✓” junto aos botões e avisa se a seleção mudar depois de salvar); **“Descartar e voltar”** apaga a revisão (com confirmação). As aprovadas salvas aparecem no banco offline com origem “Gerado com IA”, na ordem revisada, para rejogar sem chamar a IA.
 - A revisão em andamento fica **guardada neste aparelho**: recarregar a página ou fechar a aba reabre a mediação de onde parou, sem gerar de novo nem gastar cota.
 
 **Levar as aprovadas para a planilha vigente:** na própria tela de mediação, o painel “Levar as aprovadas para a planilha vigente” oferece:

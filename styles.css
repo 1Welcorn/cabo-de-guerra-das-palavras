@@ -1265,7 +1265,7 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
   /* marcador lido pela autocorreção do index.html: precisa ser
      igual à versão (?v=) dos assets e ao CACHE_VERSION do sw.js */
-  --cabo-asset-version: v23-mediacao-ia-1;
+  --cabo-asset-version: v24-salvar-mediacao-1;
 }
 
 body {
@@ -1880,3 +1880,11 @@ body[data-screen="review"] .quick-nav { display: none; }
   .review-option-row { flex-wrap: wrap; }
   .review-option-input { flex: 1 1 calc(100% - 110px); }
 }
+
+/* Rodapé da mediação (v24): retorno visível junto aos botões */
+.review-footer-hint { font-weight: 700; margin: 14px 0 8px; }
+.review-footer-hint.warn { color: #ffd166; }
+.review-footer-hint.ok { color: #7ee2a8; }
+.review-footer-status { margin-top: 10px; }
+.status.success { color: #7ee2a8; }
+#reviewSaveBtn:disabled { opacity: .85; }

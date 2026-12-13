@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v23-mediacao-ia-1';
+const CABO_ASSET_VERSION = 'v24-salvar-mediacao-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -228,6 +228,7 @@ const els = {
   reviewMergeBtn: $('reviewMergeBtn'),
   reviewSheetStatus: $('reviewSheetStatus'),
   reviewStartBtn: $('reviewStartBtn'), reviewSaveBtn: $('reviewSaveBtn'),
+  reviewFooterHint: $('reviewFooterHint'), reviewFooterStatus: $('reviewFooterStatus'),
   setupForm: $('setupForm'), topicInput: $('topicInput'), contentInput: $('contentInput'),
   gradeSelect: $('gradeSelect'),
   difficultySelect: $('difficultySelect'), countSelect: $('countSelect'), timeSelect: $('timeSelect'),
@@ -3866,6 +3867,12 @@ function setReviewStatus(text, kind) {
   els.reviewStatus.className = 'status' + (kind ? ' ' + kind : '');
 }
 
+function setReviewFooterStatus(text, kind) {
+  if (!els.reviewFooterStatus) return;
+  els.reviewFooterStatus.textContent = text || '';
+  els.reviewFooterStatus.className = 'status review-footer-status' + (kind ? ' ' + kind : '');
+}
+
 function setReviewSheetStatus(text, kind) {
   els.reviewSheetStatus.textContent = text || '';
   els.reviewSheetStatus.className = 'status' + (kind ? ' ' + kind : '');
@@ -3903,8 +3910,18 @@ function refreshReviewChrome() {
     (counts.pending
       ? ' As ' + counts.pending + ' não aprovada(s) ficam fora da partida.'
       : ' Todas as questões restantes estão aprovadas.');
-  els.reviewStartBtn.disabled = approvedValid < REVIEW_MIN_QUESTIONS;
-  els.reviewSaveBtn.disabled = approvedValid < REVIEW_MIN_QUESTIONS;
+  // Iniciar/Salvar nunca ficam desabilitados em silêncio: clicáveis sempre,
+  // o clique explica no rodapé o que falta (o resumo do topo fica longe).
+  els.reviewStartBtn.disabled = false;
+  const missing = REVIEW_MIN_QUESTIONS - approvedValid;
+  if (els.reviewFooterHint) {
+    els.reviewFooterHint.textContent = missing > 0
+      ? approvedValid + ' de ' + REVIEW_MIN_QUESTIONS +
+        ' questões aprovadas — aprove mais ' + missing +
+        ' para poder iniciar ou salvar.'
+      : approvedValid + ' questões aprovadas — prontas para iniciar ou salvar.';
+    els.reviewFooterHint.className = 'review-footer-hint' + (missing > 0 ? ' warn' : ' ok');
+  }
   els.reviewApproveAllBtn.disabled = counts.pending === 0;
   const sheetReady = approvedValid >= 1;
   els.reviewCopyTsvBtn.disabled = !sheetReady;
@@ -3912,6 +3929,23 @@ function refreshReviewChrome() {
   els.reviewMergeBtn.disabled = !sheetReady || !els.reviewMergeSelect.value;
   const savedCurrent = reviewSavedSignature &&
     reviewSavedSignature === reviewApprovedSignature();
+  if (savedCurrent) {
+    els.reviewSaveBtn.disabled = true;
+    els.reviewSaveBtn.textContent = 'Salvo \u2713 (' + approvedValid + ' questões)';
+  } else {
+    els.reviewSaveBtn.disabled = false;
+    els.reviewSaveBtn.textContent = reviewSavedSignature
+      ? 'Salvar alterações das aprovadas'
+      : 'Salvar aprovadas sem jogar';
+    if (reviewSavedSignature && els.reviewFooterHint && approvedValid >= REVIEW_MIN_QUESTIONS) {
+      els.reviewFooterHint.textContent += ' Há alterações desde o último salvamento.';
+    }
+    if (reviewSavedSignature && els.reviewFooterStatus &&
+        els.reviewFooterStatus.className.includes('success')) {
+      setReviewFooterStatus('A seleção aprovada mudou desde o último salvamento — ' +
+        'clique em “Salvar alterações das aprovadas” para atualizar o banco offline.', 'error');
+    }
+  }
   els.reviewDiscardBtn.textContent = savedCurrent
     ? 'Fechar revisão (aprovadas já salvas)'
     : 'Descartar e voltar';
@@ -4228,20 +4262,27 @@ function approvedQuestionsOrWarn(minimum) {
   if (!reviewDraft) return null;
   const collected = collectApprovedQuestions(reviewDraft.items);
   if (collected.invalidIndices.length) {
-    setReviewStatus(
-      'Há questão aprovada com problema (questão ' +
+    const msg = 'Há questão aprovada com problema (questão ' +
       collected.invalidIndices.map((i) => i + 1).join(', ') +
-      '). Corrija e aprove de novo antes de continuar.', 'error');
+      '). Corrija e aprove de novo antes de continuar.';
+    setReviewStatus(msg, 'error');
+    setReviewFooterStatus(msg, 'error');
+    if (els.reviewFooterStatus) {
+      els.reviewFooterStatus.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     return null;
   }
   if (collected.questions.length < minimum) {
-    setReviewStatus(
-      minimum === REVIEW_MIN_QUESTIONS
-        ? 'Aprove pelo menos ' + REVIEW_MIN_QUESTIONS + ' questões para jogar/salvar — ' +
-          'por enquanto há ' + collected.questions.length + ' aprovada(s).'
-        : 'Aprove pelo menos 1 questão para levar para a planilha/banco.',
-      'error');
-    els.reviewSummary.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const msg = minimum === REVIEW_MIN_QUESTIONS
+      ? 'Ainda não dá para iniciar/salvar: aprove pelo menos ' + REVIEW_MIN_QUESTIONS +
+        ' questões — por enquanto há ' + collected.questions.length + ' aprovada(s), ' +
+        'faltam ' + (REVIEW_MIN_QUESTIONS - collected.questions.length) + '.'
+      : 'Aprove pelo menos 1 questão para levar para a planilha/banco.';
+    setReviewStatus(msg, 'error');
+    setReviewFooterStatus(msg, 'error');
+    if (els.reviewFooterStatus) {
+      els.reviewFooterStatus.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     return null;
   }
   return collected.questions;
@@ -4291,19 +4332,22 @@ function saveApprovedWithoutPlaying() {
   const questions = approvedQuestionsOrWarn(REVIEW_MIN_QUESTIONS);
   if (!questions) return;
   if (!saveApprovedAsAiBank(questions)) {
-    setReviewStatus(
-      'Não consegui salvar neste aparelho (armazenamento cheio ou bloqueado). ' +
-      'A revisão continua aqui — copie as linhas para a planilha ou baixe o .xlsx antes de fechar.',
-      'error');
+    const msg = 'Não consegui salvar neste aparelho (armazenamento cheio ou bloqueado). ' +
+      'A revisão continua aqui — copie as linhas para a planilha ou baixe o .xlsx antes de fechar.';
+    setReviewStatus(msg, 'error');
+    setReviewFooterStatus(msg, 'error');
     return;
   }
   reviewSavedSignature = JSON.stringify(questions);
   renderBanks();
   refreshReviewChrome();
-  setReviewStatus(
-    questions.length + ' questões aprovadas salvas no banco offline deste aparelho ' +
-    '(origem “Gerado com IA”). Você ainda pode copiar as linhas para a planilha, ' +
-    'iniciar o jogo ou fechar a revisão.');
+  const bankLabel = [reviewDraft.topic, reviewDraft.content].filter(Boolean).join(' — ');
+  const msg = 'Salvo \u2713 ' + questions.length + ' questões aprovadas guardadas no banco ' +
+    'offline deste aparelho' + (bankLabel ? ' (“' + bankLabel + '”, origem “Gerado com IA”)' : '') +
+    ', na ordem revisada, para rejogar sem chamar a IA. Próximos passos: iniciar o jogo, ' +
+    'copiar as linhas para a planilha ou fechar a revisão.';
+  setReviewStatus(msg, 'success');
+  setReviewFooterStatus(msg, 'success');
 }
 
 function discardReview() {
