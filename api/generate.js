@@ -4,7 +4,9 @@
 // 1. (Opcional) Se houver TAVILY_API_KEY ou BRAVE_SEARCH_API_KEY, busca
 //    fontes sobre o tema e o conteúdo principal na web e passa
 //    trechos + URLs para o modelo. O tema é o cenário da lição; o
-//    conteúdo é o alvo principal de aprendizagem avaliado.
+//    conteúdo é o alvo principal de aprendizagem, trabalhado por
+//    assimilação contextualizada (significado/uso em contexto, com
+//    prática de forma apenas como consolidação minoritária).
 //    Sem chave de busca, o modelo gera a partir do próprio conhecimento
 //    e "sources" volta vazio — nenhuma URL é inventada.
 // 2. Gera as perguntas com um provedor de IA: Meta/Muse
@@ -233,14 +235,28 @@ function buildPrompt(input, sources) {
   if (input.content) {
     const minContentQuestions = Math.ceil(input.count * 0.75);
     const maxOtherQuestions = input.count - minContentQuestions;
+    // Forma isolada é consolidação, não o método: no máximo cerca de
+    // 1/4 da partida (10 perguntas -> no máximo 2 só de forma).
+    const maxFormOnlyQuestions = Math.max(1, Math.floor(input.count / 4));
+    const minMeaningUseQuestions = Math.max(
+      1,
+      minContentQuestions - maxFormOnlyQuestions
+    );
     lines.push(
       '',
-      'Prioridade pedagógica obrigatória:',
+      'Prioridade pedagógica obrigatória — assimilação contextualizada:',
       '- O conteúdo principal é o alvo da lição: pelo menos ' + minContentQuestions + ' das ' + input.count +
         ' perguntas devem avaliar diretamente esse conteúdo. Para acertar, o aluno precisa compreender/aplicar o conteúdo — não apenas lembrar um fato do cenário.',
-      '- As alternativas erradas devem ser distratores plausíveis que revelem erros típicos, confusões ou concepções equivocadas sobre o conteúdo principal (por exemplo, numa lição de gramática, formas verbais erradas comuns; em matemática/ciências, procedimentos ou ideias erradas frequentes).',
-      '- Varie os formatos dentro de múltipla escolha e verdadeiro/falso, conforme o conteúdo pedir: completar uma lacuna, escolher a forma/resposta correta, identificar o erro, aplicar uma regra/procedimento, interpretar um exemplo ou julgar se um uso está correto. Marcadores e detalhes específicos (como ever/never/already/yet/just/for/since no Present Perfect) só entram quando forem pertinentes ao conteúdo pedido.',
-      '- Cada explicação deve ensinar a regra, estrutura, estratégia ou ideia central do conteúdo e ligá-la ao exemplo da pergunta, em vez de apenas repetir a resposta certa.'
+      '- O conteúdo deve ser aprendido por assimilação contextualizada: exposição e uso em situações significativas, com práticas variadas de significado e uso. Não reduza a lição a decorar uma regra, definição, fórmula ou forma isolada.',
+      '- Organize as perguntas, na ordem do JSON, como uma mini-sequência de aprendizagem com dificuldade crescente suave: (1) exposição/compreensão em contexto — mini-situações e frases/exemplos completos e corretos para entender o que o conteúdo comunica ou como ele funciona; (2) percepção/contraste (noticing) — o que muda no significado, nas pistas do contexto ou no resultado quando o conteúdo muda; (3) uso guiado — aplicar o conteúdo em situações novas e significativas; (4) só então alguma prática de forma, preferencialmente na segunda metade, como consolidação.',
+      '- Limite de forma isolada: no máximo ' + maxFormOnlyQuestions + ' das ' + input.count +
+        ' perguntas podem ser só de forma/erro isolado (por exemplo, escolher apenas entre has/have + particípio, corrigir um erro gramatical solto, repetir uma definição ou aplicar uma fórmula sem situação). Essas perguntas são bem-vindas como parte da prática, mas não podem dominar nem ser a única metodologia.',
+      '- Maioria de significado/uso: pelo menos ' + minMeaningUseQuestions + ' das perguntas de conteúdo devem ser tarefas contextualizadas de significado/uso, em que entender a situação e a intenção é necessário para acertar — não basta reconhecer a forma correta.',
+      '- Varie as tarefas dentro de múltipla escolha e verdadeiro/falso, conforme o conteúdo pedir: interpretar o que uma frase/situação comunica; escolher a frase/exemplo adequado para uma situação ou objetivo; completar um diálogo ou mini-texto com a opção que faz sentido no contexto; relacionar uma ideia ao exemplo certo; identificar a pista/marcador de contexto; julgar verdadeiro/falso sobre o significado de uma frase; escolher uma continuação coerente; transformar uma ideia escolhendo entre frases/exemplos completos; aplicar o conceito numa situação nova.',
+      '- Se o conteúdo for gramatical (como Present Perfect), trabalhe primeiro o significado e o uso em contexto — por exemplo, experiência de vida, resultado presente, ação recente e período não terminado, com ever/never/already/yet/just/for/since quando pertinentes — e não só a morfologia (have/has + particípio). Para outros conteúdos (vocabulário, frações, ciências etc.), use exemplos e contraexemplos significativos e aplicação em situações, não só definição/fórmula isolada.',
+      '- As alternativas erradas devem incluir distratores de significado: opções possíveis na forma, mas inadequadas à situação, à intenção ou às pistas do contexto, para o aluno precisar entender o contexto. Também pode haver erros típicos de forma/conceito (como “has went” ou uma concepção equivocada frequente), sem transformar todos os distratores em erro de forma.',
+      '- Cada explicação deve conectar forma + significado + contexto em 1 ou 2 frases: o que a frase/exemplo comunica naquela situação e por que esse conteúdo/estrutura serve para isso. Mesmo numa pergunta de forma, explique também o sentido, não só a regra.',
+      '- Evite repetir o mesmo molde (por exemplo, várias lacunas idênticas só trocando o verbo ou o número). Varie sujeitos, situações e tipos de tarefa, mas reaproveite vocabulário, personagens/situações e ideias ao longo da partida para criar familiaridade e favorecer a assimilação.'
     );
     if (input.topic) {
       lines.push(

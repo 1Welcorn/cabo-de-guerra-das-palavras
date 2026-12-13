@@ -14,7 +14,15 @@ Não precisa instalar nada para os alunos: é só abrir o link público do deplo
 - **Tema da atividade** = o cenário/contexto da lição. Ex.: **Sistema Solar**.
 - **Conteúdo principal** = o alvo de aprendizagem, o que as perguntas ensinam e testam de verdade. Ex.: **Present Perfect**.
 
-Com **Sistema Solar + Present Perfect**, as perguntas usam planetas, astronautas e missões espaciais como cenário para praticar o Present Perfect (have/has + particípio passado, ever/never/already/yet…) — pelo menos 3/4 das perguntas avaliam diretamente o conteúdo, com alternativas erradas que mostram os erros típicos (como “has went”) e explicações que ensinam a regra. Não vira um quiz de fatos sobre o Sistema Solar com o conteúdo só enfeitando.
+Com **Sistema Solar + Present Perfect**, as perguntas usam planetas, astronautas e missões espaciais como cenário para aprender o Present Perfect por **assimilação contextualizada**: exposição e uso em situações significativas, com práticas variadas de significado e uso — não só escolher entre “has discovered” e “have discovered”. Pelo menos 3/4 das perguntas avaliam diretamente o conteúdo no contexto do tema, e a maioria delas é de significado/uso; questões só de forma/erro isolado entram como consolidação, no máximo cerca de 1/4 da partida. Não vira um quiz de fatos sobre o Sistema Solar com o conteúdo só enfeitando, nem uma lista de lacunas gramaticais idênticas.
+
+A partida segue uma mini-progressão: primeiro compreender o conteúdo em frases/situações completas do tema, depois perceber contrastes e pistas de contexto, depois usar o conteúdo em situações novas e só então alguma prática de forma. As explicações conectam **forma + significado + contexto** (“o que a frase comunica aqui e por que essa estrutura serve para isso”).
+
+Exemplos de tipos de pergunta para **Sistema Solar + Present Perfect**:
+
+- **Significado:** “A astronauta diz: *‘I have never walked on the Moon.’* O que ela comunica?” — que, até hoje, ela nunca caminhou na Lua (experiência de vida com *never*).
+- **Uso em situação:** “Você quer saber se um colega já viu um eclipse alguma vez na vida. Qual pergunta combina com essa intenção?” — *“Have you ever seen an eclipse?”*
+- **Forma (consolidação):** “*Scientists ___ a new exoplanet this year.*” — *have discovered* (have/has + particípio; “this year” é um período ainda não terminado).
 
 Dá para preencher de três jeitos:
 
