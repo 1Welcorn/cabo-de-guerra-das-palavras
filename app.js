@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v24-salvar-mediacao-1';
+const CABO_ASSET_VERSION = 'v25-perfis-professor-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -210,6 +210,240 @@ const MIN_AUTO_SYNC_INTERVAL_MS = 60 * 1000;
 const ROPE_LIMIT = 6;
 const LOCK_MS = 3000;
 
+/* ============================================================
+   Perfis pessoais de professor (modelo híbrido)
+   - Perfil local sem login: cada professor tem seu espaço
+     isolado neste aparelho/navegador. TODOS os dados pessoais
+     (bancos, planilhas conectadas, rascunhos, mediação, som)
+     vivem em chaves próprias do perfil ativo; bancos prontos
+     são comuns. Trocar de perfil troca a experiência inteira.
+   - Porta para login: cada perfil tem id estável e accountId
+     (nulo por enquanto) e os dados são serializáveis por
+     perfil (serializeProfileData), prontos para sincronizar
+     quando o dono do site conectar um serviço de contas
+     (Google/e-mail). Nada aqui simula login nem pede senha.
+   - PIN opcional de 4 dígitos: trava de conveniência neste
+     aparelho, não segurança forte. Nunca em texto puro: só
+     hash com sal (hashPin/verifyPin).
+   As funções puras abaixo recebem o storage por parâmetro
+   para poderem ser testadas isoladamente.
+   ============================================================ */
+
+const PROFILES_KEY = 'caboDeGuerra.perfis.v1';
+const ACTIVE_PROFILE_KEY = 'caboDeGuerra.perfilAtivo.v1';
+const PROFILE_DATA_KEYS = [SAVED_KEY, BANKS_KEY, CONNECTIONS_KEY, MUTE_KEY, DRAFT_KEY, REVIEW_KEY];
+const PROFILE_COLORS = ['#2f7bff', '#f04438', '#f5b301', '#37b24d', '#9b5de5', '#00b4d8', '#f15bb5', '#ff8c42'];
+const MAX_PROFILES = 12;
+
+/* __PROFILE_PURE_START__ */
+
+function profileDataKey(baseKey, profileId) {
+  return baseKey + '.perfil.' + profileId;
+}
+
+function profileInitial(name) {
+  const clean = String(name || '').trim().replace(/^(prof\.?|professor[a]?)\s+/i, '');
+  const letter = (clean || String(name || '').trim() || 'P').charAt(0).toUpperCase();
+  return letter || 'P';
+}
+
+function sanitizeProfile(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = String(raw.id || '').trim().slice(0, 80);
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) return null;
+  const name = String(raw.name || '').trim().slice(0, 40) || 'Meu perfil';
+  const color = PROFILE_COLORS.includes(raw.color) ? raw.color : PROFILE_COLORS[0];
+  return {
+    id,
+    name,
+    color,
+    accountId: raw.accountId ? String(raw.accountId).slice(0, 120) : null,
+    pinSalt: raw.pinSalt ? String(raw.pinSalt).slice(0, 64) : '',
+    pinHash: raw.pinHash ? String(raw.pinHash).slice(0, 128) : '',
+    createdAt: raw.createdAt ? String(raw.createdAt).slice(0, 40) : null
+  };
+}
+
+function createProfileRecord(name, color, id, createdAt) {
+  return sanitizeProfile({
+    id,
+    name: String(name || '').trim() || 'Meu perfil',
+    color,
+    accountId: null,
+    pinSalt: '',
+    pinHash: '',
+    createdAt
+  });
+}
+
+/* Hash simples com sal e muitas rodadas (FNV-1a encadeado).
+   É trava de conveniência local, não criptografia forte. */
+function hashPin(pin, salt) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  const text = String(salt || '') + ':' + String(pin || '');
+  for (let round = 0; round < 2000; round++) {
+    for (let i = 0; i < text.length; i++) {
+      h1 ^= text.charCodeAt(i) + round;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= h1 >>> 13;
+      h2 = Math.imul(h2, 0x85ebca6b);
+    }
+  }
+  return (h1 >>> 0).toString(16).padStart(8, '0') +
+    (h2 >>> 0).toString(16).padStart(8, '0');
+}
+
+function verifyPin(profile, pin) {
+  if (!profile || !profile.pinHash) return true;
+  if (!/^\d{4}$/.test(String(pin || ''))) return false;
+  return hashPin(pin, profile.pinSalt) === profile.pinHash;
+}
+
+/* Migração sem perda: copia cada chave legada (sem perfil) para a
+   chave do primeiro perfil e só apaga a legada depois de conferir
+   a cópia. Se a chave do perfil já existir, ela vence (não
+   sobrescreve) e a legada é removida para não misturar depois. */
+function migrateLegacyData(storage, profileId, baseKeys) {
+  const moved = [];
+  (baseKeys || []).forEach((baseKey) => {
+    let legacy = null;
+    try { legacy = storage.getItem(baseKey); } catch (e) { legacy = null; }
+    if (legacy == null) return;
+    const target = profileDataKey(baseKey, profileId);
+    let existing = null;
+    try { existing = storage.getItem(target); } catch (e) { existing = null; }
+    try {
+      if (existing == null) storage.setItem(target, legacy);
+      if (storage.getItem(target) != null) {
+        storage.removeItem(baseKey);
+        moved.push(baseKey);
+      }
+    } catch (e) { /* sem espaço: mantém a legada, tenta no próximo uso */ }
+  });
+  return moved;
+}
+
+function deleteProfileData(storage, profileId, baseKeys) {
+  (baseKeys || []).forEach((baseKey) => {
+    try { storage.removeItem(profileDataKey(baseKey, profileId)); } catch (e) { /* ignora */ }
+  });
+}
+
+/* Fotografia serializável do espaço pessoal, pronta para a futura
+   sincronização com login (accountId vincula perfil ↔ conta). */
+function serializeProfileData(storage, profile, baseKeys) {
+  const data = {};
+  (baseKeys || []).forEach((baseKey) => {
+    let raw = null;
+    try { raw = storage.getItem(profileDataKey(baseKey, profile.id)); } catch (e) { raw = null; }
+    if (raw == null) { data[baseKey] = null; return; }
+    try { data[baseKey] = JSON.parse(raw); } catch (e) { data[baseKey] = raw; }
+  });
+  return {
+    profile: {
+      id: profile.id, name: profile.name, color: profile.color,
+      accountId: profile.accountId || null, createdAt: profile.createdAt || null
+    },
+    data
+  };
+}
+
+/* __PROFILE_PURE_END__ */
+
+function newProfileId() {
+  return 'prof-' + Date.now().toString(36) + '-' +
+    Math.random().toString(36).slice(2, 8);
+}
+
+function newPinSalt() {
+  return Math.random().toString(36).slice(2, 10) +
+    Math.random().toString(36).slice(2, 10);
+}
+
+let profiles = [];
+let activeProfileId = null;
+/* Só o perfil ativo pode estar destravado; trocar de perfil ou
+   recarregar a página pede o PIN de novo. */
+let unlockedProfileId = null;
+
+function activeProfile() {
+  return profiles.find((p) => p.id === activeProfileId) || profiles[0] || null;
+}
+
+function profileLocked() {
+  const profile = activeProfile();
+  return Boolean(profile && profile.pinHash && unlockedProfileId !== profile.id);
+}
+
+function saveProfiles() {
+  try {
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+    localStorage.setItem(ACTIVE_PROFILE_KEY, activeProfileId || '');
+  } catch (e) { /* armazenamento bloqueado: perfis valem nesta sessão */ }
+}
+
+/* Carrega os perfis; na primeira vez (ou vindo da versão sem
+   perfis), cria o primeiro perfil e migra os dados atuais para
+   ele, sem perda e sem bloquear o jogo pedindo nome. */
+function loadProfiles() {
+  let stored = [];
+  try {
+    const raw = localStorage.getItem(PROFILES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    stored = Array.isArray(parsed) ? parsed.map(sanitizeProfile).filter(Boolean) : [];
+  } catch (e) { stored = []; }
+  /* ids duplicados não podem misturar espaços pessoais */
+  const seen = new Set();
+  profiles = stored.filter((p) => {
+    if (seen.has(p.id)) return false;
+    seen.add(p.id);
+    return true;
+  }).slice(0, MAX_PROFILES);
+
+  let storedActive = '';
+  try { storedActive = localStorage.getItem(ACTIVE_PROFILE_KEY) || ''; } catch (e) { storedActive = ''; }
+
+  if (!profiles.length) {
+    const first = createProfileRecord(
+      'Meu perfil', PROFILE_COLORS[0], newProfileId(), new Date().toISOString());
+    profiles = [first];
+    activeProfileId = first.id;
+    migrateLegacyData(localStorage, first.id, PROFILE_DATA_KEYS);
+    saveProfiles();
+    return;
+  }
+  activeProfileId = profiles.some((p) => p.id === storedActive)
+    ? storedActive
+    : profiles[0].id;
+  /* Legadas que tenham sobrado (ex.: migração interrompida) vão
+     para o perfil ativo, nunca ficam soltas misturando espaços. */
+  migrateLegacyData(localStorage, activeProfileId, PROFILE_DATA_KEYS);
+}
+
+loadProfiles();
+
+/* Acesso aos dados pessoais: sempre na chave do perfil ativo.
+   Com o perfil travado por PIN, leitura devolve vazio e escrita
+   é recusada — nada vaza nem sobrescreve o espaço travado. */
+function profileStorageGet(baseKey) {
+  if (profileLocked()) return null;
+  try { return localStorage.getItem(profileDataKey(baseKey, activeProfileId)); }
+  catch (e) { return null; }
+}
+
+function profileStorageSet(baseKey, value) {
+  if (profileLocked()) throw new Error('Perfil travado por PIN.');
+  localStorage.setItem(profileDataKey(baseKey, activeProfileId), value);
+}
+
+function profileStorageRemove(baseKey) {
+  if (profileLocked()) return;
+  try { localStorage.removeItem(profileDataKey(baseKey, activeProfileId)); }
+  catch (e) { /* ignora */ }
+}
+
+
 const $ = (id) => document.getElementById(id);
 
 const els = {
@@ -249,6 +483,20 @@ const els = {
   downloadTemplateBtn: $('downloadTemplateBtn'),
   uploadDropZone: $('uploadDropZone'), uploadFileInput: $('uploadFileInput'),
   uploadStatus: $('uploadStatus'),
+  profileBtn: $('profileBtn'), profileAvatar: $('profileAvatar'),
+  profileBtnText: $('profileBtnText'), profileQuickBtn: $('profileQuickBtn'),
+  profileWelcome: $('profileWelcome'), profileWelcomeTitle: $('profileWelcomeTitle'),
+  profileWelcomeText: $('profileWelcomeText'), profileWelcomeBtn: $('profileWelcomeBtn'),
+  profileOverlay: $('profileOverlay'), profileCloseBtn: $('profileCloseBtn'),
+  profileStatus: $('profileStatus'), profileList: $('profileList'),
+  profilePinBox: $('profilePinBox'), profilePinText: $('profilePinText'),
+  profilePinInput: $('profilePinInput'), profilePinBtn: $('profilePinBtn'),
+  profilePinCancelBtn: $('profilePinCancelBtn'),
+  profileForm: $('profileForm'), profileFormTitle: $('profileFormTitle'),
+  profileNameInput: $('profileNameInput'), profileNewPinInput: $('profileNewPinInput'),
+  profileColorRow: $('profileColorRow'),
+  profileRemovePinWrap: $('profileRemovePinWrap'), profileRemovePin: $('profileRemovePin'),
+  profileSaveBtn: $('profileSaveBtn'), profileCancelEditBtn: $('profileCancelEditBtn'),
   connectionBadge: $('connectionBadge'), offlineNotice: $('offlineNotice'), installBtn: $('installBtn'),
   muteBtn: $('muteBtn'),
   gameTopic: $('gameTopic'), gameMeta: $('gameMeta'),
@@ -316,7 +564,8 @@ function showScreen(name) {
   els.gameScreen.hidden = name !== 'game';
   els.endScreen.hidden = name !== 'end';
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  if (name === 'setup' && typeof sheetSync !== 'undefined' && sheetSync.hasPending()) {
+  if (name === 'setup' && !profileLocked() &&
+      typeof sheetSync !== 'undefined' && sheetSync.hasPending()) {
     setTimeout(() => { sheetSync.flushPending(); }, 400);
   }
 }
@@ -330,7 +579,7 @@ function setStatus(text, kind) {
 
 let audioCtx = null;
 let muted = false;
-try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { /* sem localStorage */ }
+try { muted = profileStorageGet(MUTE_KEY) === '1'; } catch (e) { /* sem localStorage */ }
 
 function updateMuteBtn() {
   els.muteBtn.textContent = muted ? 'Som: desligado' : 'Som: ligado';
@@ -369,7 +618,7 @@ function playSound(kind) {
 
 function loadSaved() {
   try {
-    const raw = localStorage.getItem(SAVED_KEY);
+    const raw = profileStorageGet(SAVED_KEY);
     const list = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(list)) return [];
     return list
@@ -383,7 +632,7 @@ function saveGame(game) {
   try {
     const list = loadSaved().filter((g) => g.id !== game.id);
     list.unshift(game);
-    localStorage.setItem(SAVED_KEY, JSON.stringify(list.slice(0, 12)));
+    profileStorageSet(SAVED_KEY, JSON.stringify(list.slice(0, 12)));
     return true;
   } catch (e) {
     return false; // armazenamento cheio/indisponível: o jogo continua sem salvar
@@ -2609,13 +2858,16 @@ function validateBank(raw) {
 
 function loadImportedBanks() {
   try {
-    const raw = localStorage.getItem(BANKS_KEY);
+    const raw = profileStorageGet(BANKS_KEY);
     const list = raw ? JSON.parse(raw) : [];
     return Array.isArray(list) ? list.map(validateBank).filter(Boolean) : [];
   } catch (e) { return []; }
 }
 
 function saveImportedBanks(banks) {
+  if (profileLocked()) {
+    return { ok: false, error: 'Perfil travado por PIN: abra o perfil para salvar bancos.' };
+  }
   const clean = (banks || []).map(validateBank).filter(Boolean).slice(0, MAX_IMPORTED_BANKS);
   let serialized;
   try {
@@ -2627,7 +2879,7 @@ function saveImportedBanks(banks) {
     return { ok: false, error: 'Os bancos ficaram grandes demais para o armazenamento deste navegador. Apague um banco antigo e tente de novo.' };
   }
   try {
-    localStorage.setItem(BANKS_KEY, serialized);
+    profileStorageSet(BANKS_KEY, serialized);
     return { ok: true, banks: clean };
   } catch (e) {
     return { ok: false, error: 'Não consegui salvar neste aparelho (armazenamento cheio ou bloqueado). Apague bancos antigos ou libere espaço e tente de novo.' };
@@ -2640,6 +2892,9 @@ let connectionsCache = null;
 let connectionsStorageError = '';
 
 function saveConnections(list) {
+  if (profileLocked()) {
+    return { ok: false, error: 'Perfil travado por PIN.', connections: connectionsCache || [] };
+  }
   const clean = normalizeConnections(list, MAX_CONNECTIONS);
   connectionsCache = clean;
   let serialized;
@@ -2654,7 +2909,7 @@ function saveConnections(list) {
     return { ok: false, error: connectionsStorageError, connections: clean };
   }
   try {
-    localStorage.setItem(CONNECTIONS_KEY, serialized);
+    profileStorageSet(CONNECTIONS_KEY, serialized);
     connectionsStorageError = '';
     return { ok: true, connections: clean };
   } catch (e) {
@@ -2664,10 +2919,11 @@ function saveConnections(list) {
 }
 
 function loadConnections() {
+  if (profileLocked()) return [];
   if (connectionsCache) return connectionsCache;
   let stored = [];
   try {
-    const raw = localStorage.getItem(CONNECTIONS_KEY);
+    const raw = profileStorageGet(CONNECTIONS_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     stored = Array.isArray(parsed) ? parsed : [];
   } catch (e) {
@@ -3054,7 +3310,7 @@ function deleteBank(bank) {
   if (bank.origin === 'ia') {
     const savedId = bank.id.replace(/^ia-/, '');
     try {
-      localStorage.setItem(SAVED_KEY, JSON.stringify(loadSaved().filter((g) => g.id !== savedId)));
+      profileStorageSet(SAVED_KEY, JSON.stringify(loadSaved().filter((g) => g.id !== savedId)));
     } catch (e) {
       setBankStatus('Não consegui apagar neste aparelho (armazenamento bloqueado).', 'error');
       return;
@@ -3569,7 +3825,7 @@ function selectValues(select) {
 
 function saveSetupDraft() {
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+    profileStorageSet(DRAFT_KEY, JSON.stringify({
       topic: els.topicInput.value,
       content: els.contentInput.value,
       grade: els.gradeSelect.value,
@@ -3585,7 +3841,7 @@ function saveSetupDraft() {
 function restoreSetupDraft() {
   let raw = null;
   try {
-    const stored = localStorage.getItem(DRAFT_KEY);
+    const stored = profileStorageGet(DRAFT_KEY);
     raw = stored ? JSON.parse(stored) : null;
   } catch (e) { raw = null; }
   if (!raw) return;
@@ -3845,19 +4101,19 @@ let reviewSavedSignature = '';
 function persistReviewDraft() {
   if (!reviewDraft) return;
   try {
-    localStorage.setItem(REVIEW_KEY, JSON.stringify(reviewDraft));
+    profileStorageSet(REVIEW_KEY, JSON.stringify(reviewDraft));
   } catch (e) { /* armazenamento cheio/bloqueado: a revisão segue na tela */ }
 }
 
 function clearReviewDraft() {
   reviewDraft = null;
   reviewSavedSignature = '';
-  try { localStorage.removeItem(REVIEW_KEY); } catch (e) { /* ignora */ }
+  profileStorageRemove(REVIEW_KEY);
 }
 
 function loadReviewDraft() {
   try {
-    const raw = localStorage.getItem(REVIEW_KEY);
+    const raw = profileStorageGet(REVIEW_KEY);
     return raw ? sanitizeReviewDraft(JSON.parse(raw)) : null;
   } catch (e) { return null; }
 }
@@ -5092,7 +5348,7 @@ function updateConnection() {
 window.addEventListener('online', () => {
   updateConnection();
   checkAiConfig();
-  sheetSync.syncAllAuto('online');
+  if (!profileLocked()) sheetSync.syncAllAuto('online');
 });
 window.addEventListener('offline', updateConnection);
 
@@ -5104,11 +5360,11 @@ document.addEventListener('visibilitychange', () => {
     if (!connection.lastAttemptAt) return true;
     return now - Date.parse(connection.lastAttemptAt) >= AUTO_SYNC_INTERVAL_MS;
   });
-  if (due) sheetSync.syncAllAuto('visibility');
+  if (due && !profileLocked()) sheetSync.syncAllAuto('visibility');
 });
 
 setInterval(() => {
-  if (navigator.onLine) sheetSync.syncAllAuto('periodic');
+  if (navigator.onLine && !profileLocked()) sheetSync.syncAllAuto('periodic');
 }, AUTO_SYNC_INTERVAL_MS);
 
 let deferredInstallPrompt = null;
@@ -5275,7 +5531,7 @@ els.aiAlertCloseBtn.addEventListener('click', () => {
 });
 els.muteBtn.addEventListener('click', () => {
   muted = !muted;
-  try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (e) { /* ignora */ }
+  try { profileStorageSet(MUTE_KEY, muted ? '1' : '0'); } catch (e) { /* ignora */ }
   updateMuteBtn();
 });
 
@@ -5308,22 +5564,448 @@ els.reviewDownloadXlsxBtn.addEventListener('click', downloadApprovedXlsx);
 els.reviewMergeBtn.addEventListener('click', mergeApprovedIntoLocalBank);
 els.reviewMergeSelect.addEventListener('change', refreshReviewChrome);
 
-restoreSetupDraft();
+
+/* ---------------- perfis de professor: interface ----------------
+   Trocar de perfil recarrega a experiência daquele professor
+   (bancos, planilha padrão, rascunhos, mediação, som) sem
+   misturar com a do anterior. Durante partida/mediação a troca
+   fica bloqueada; a sincronização automática só roda para o
+   perfil ativo e destravado. */
+
+let pendingPinProfileId = null;
+let editingProfileId = null;
+
+function setProfileStatus(text, kind) {
+  if (!els.profileStatus) return;
+  els.profileStatus.textContent = text || '';
+  els.profileStatus.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function profileSwitchBlocked() {
+  return !els.gameScreen.hidden || !els.reviewScreen.hidden;
+}
+
+function renderProfileChrome() {
+  const profile = activeProfile();
+  if (!profile) return;
+  els.profileAvatar.textContent = profileInitial(profile.name);
+  els.profileAvatar.style.background = profile.color;
+  els.profileBtnText.textContent = profile.name === 'Meu perfil'
+    ? 'Meu perfil · Trocar'
+    : 'Olá, ' + profile.name + ' · Trocar';
+  els.profileBtn.setAttribute('aria-label',
+    'Perfil ativo: ' + profile.name + '. Trocar de professor');
+  const unnamed = profile.name === 'Meu perfil';
+  els.profileWelcome.hidden = !unnamed;
+  if (unnamed) {
+    els.profileWelcomeTitle.textContent = 'Olá!';
+    els.profileWelcomeText.textContent =
+      'Este é o seu espaço pessoal neste aparelho: suas questões, bancos, ' +
+      'planilha e escolhas ficam separados dos outros professores. ' +
+      'Dê seu nome ao perfil para reconhecer de quem é — e crie perfis ' +
+      'para os colegas que usam este mesmo computador.';
+  }
+}
+
+function renderProfileColors(selected) {
+  els.profileColorRow.innerHTML = '';
+  PROFILE_COLORS.forEach((color) => {
+    const label = document.createElement('label');
+    label.className = 'profile-color';
+    label.style.background = color;
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'profileColor';
+    input.value = color;
+    input.checked = color === (selected || PROFILE_COLORS[0]);
+    input.setAttribute('aria-label', 'Cor ' + color);
+    label.appendChild(input);
+    els.profileColorRow.appendChild(label);
+  });
+}
+
+function selectedProfileColor() {
+  const checked = els.profileColorRow.querySelector('input[name="profileColor"]:checked');
+  return checked ? checked.value : PROFILE_COLORS[0];
+}
+
+function renderProfileList() {
+  els.profileList.innerHTML = '';
+  const blocked = profileSwitchBlocked();
+  profiles.forEach((profile) => {
+    const li = document.createElement('li');
+    li.className = 'profile-item' + (profile.id === activeProfileId ? ' active' : '');
+
+    const avatar = document.createElement('span');
+    avatar.className = 'profile-avatar large';
+    avatar.style.background = profile.color;
+    avatar.textContent = profileInitial(profile.name);
+    avatar.setAttribute('aria-hidden', 'true');
+
+    const info = document.createElement('div');
+    info.className = 'profile-item-info';
+    const name = document.createElement('strong');
+    name.textContent = profile.name;
+    const meta = document.createElement('small');
+    const bits = [];
+    if (profile.id === activeProfileId) bits.push(profileLocked() ? 'ativo · travado por PIN' : 'perfil ativo');
+    if (profile.pinHash) bits.push('com PIN');
+    bits.push(profile.accountId ? 'conta vinculada' : 'perfil local, sem login');
+    meta.textContent = bits.join(' · ');
+    info.append(name, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'profile-item-actions';
+    const isActiveUnlocked = profile.id === activeProfileId && !profileLocked();
+    if (!isActiveUnlocked) {
+      const use = document.createElement('button');
+      use.type = 'button';
+      use.className = 'secondary-btn';
+      use.textContent = profile.id === activeProfileId ? 'Abrir com PIN' : 'Usar este perfil';
+      use.disabled = blocked && profile.id !== activeProfileId;
+      use.title = use.disabled
+        ? 'Termine a partida/mediação para trocar de perfil.'
+        : '';
+      use.addEventListener('click', () => requestSwitchProfile(profile));
+      actions.appendChild(use);
+    }
+    const canManage = !profile.pinHash || isActiveUnlocked;
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'ghost-btn';
+    edit.textContent = 'Editar';
+    edit.disabled = !canManage;
+    edit.title = canManage ? '' : 'Abra este perfil com o PIN para editar.';
+    edit.addEventListener('click', () => startEditProfile(profile));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'ghost-btn danger';
+    del.textContent = 'Excluir';
+    del.disabled = !canManage || blocked;
+    del.title = !canManage
+      ? 'Abra este perfil com o PIN para excluir.'
+      : (blocked ? 'Termine a partida/mediação para excluir perfis.' : '');
+    del.addEventListener('click', () => deleteProfile(profile));
+    actions.append(edit, del);
+
+    li.append(avatar, info, actions);
+    els.profileList.appendChild(li);
+  });
+  if (blocked) {
+    setProfileStatus(
+      'Você está no meio de uma partida/mediação: a troca de perfil fica ' +
+      'bloqueada até terminar, para nada se misturar entre professores.', 'error');
+  }
+}
+
+function openProfileOverlay() {
+  renderProfileList();
+  renderProfileColors(editingProfileId
+    ? (profiles.find((p) => p.id === editingProfileId) || {}).color
+    : PROFILE_COLORS[profiles.length % PROFILE_COLORS.length]);
+  els.profileCloseBtn.hidden = profileLocked();
+  els.profileOverlay.hidden = false;
+  if (profileLocked()) {
+    const profile = activeProfile();
+    pendingPinProfileId = profile.id;
+    els.profilePinText.innerHTML = '';
+    const strong = document.createElement('strong');
+    strong.textContent = 'O perfil “' + profile.name + '” tem PIN.';
+    els.profilePinText.append(strong,
+      document.createTextNode(' Digite os 4 dígitos para abrir o seu espaço — ou escolha outro perfil abaixo.'));
+    els.profilePinBox.hidden = false;
+    els.profilePinInput.value = '';
+    els.profilePinInput.focus();
+  }
+}
+
+function closeProfileOverlay() {
+  if (profileLocked()) return; // travado: só abre com PIN ou trocando de perfil
+  els.profileOverlay.hidden = true;
+  pendingPinProfileId = null;
+  els.profilePinBox.hidden = true;
+}
+
+function resetSetupFields() {
+  els.topicInput.value = '';
+  els.contentInput.value = '';
+  els.gradeSelect.value = '4º ao 5º ano (9–11 anos)';
+  els.difficultySelect.value = 'media';
+  els.countSelect.value = '10';
+  els.timeSelect.value = '30';
+  els.blueNameInput.value = 'Time Azul';
+  els.redNameInput.value = 'Time Vermelho';
+}
+
+/* Entra na experiência do perfil ativo: som, rascunho, bancos,
+   planilhas e mediação daquele professor — e só dele. */
+function enterProfileExperience() {
+  try { muted = profileStorageGet(MUTE_KEY) === '1'; } catch (e) { muted = false; }
+  updateMuteBtn();
+  resetSetupFields();
+  restoreSetupDraft();
+  connectionsCache = null;
+  loadConnections();
+  updateConnection();
+  renderProfileChrome();
+  const restored = loadReviewDraft();
+  if (restored) {
+    openReview(restored, { restored: true });
+  } else {
+    reviewDraft = null;
+    showScreen('setup');
+  }
+  setTimeout(() => {
+    if (navigator.onLine && !profileLocked()) sheetSync.syncAllAuto('open');
+  }, 1200);
+}
+
+function doSwitchProfile(profile) {
+  if (!profileLocked()) saveSetupDraft(); // guarda o rascunho de quem sai
+  reviewDraft = null; // a mediação de quem sai já está persistida no perfil dele
+  reviewSavedSignature = '';
+  activeProfileId = profile.id;
+  unlockedProfileId = profile.id;
+  connectionsCache = null;
+  saveProfiles();
+  els.profileOverlay.hidden = true;
+  els.profilePinBox.hidden = true;
+  pendingPinProfileId = null;
+  enterProfileExperience();
+  setStatus('Olá, ' + profile.name + '! Este é o seu espaço pessoal neste aparelho.');
+}
+
+function requestSwitchProfile(profile) {
+  if (profile.id === activeProfileId && !profileLocked()) {
+    closeProfileOverlay();
+    return;
+  }
+  if (profile.id !== activeProfileId && profileSwitchBlocked()) {
+    setProfileStatus(
+      'Termine a partida/mediação antes de trocar de perfil, para as ' +
+      'questões de um professor não se misturarem com as do outro.', 'error');
+    return;
+  }
+  if (typeof sheetSync !== 'undefined' && sheetSync.anySyncing()) {
+    setProfileStatus(
+      'Uma planilha está sincronizando agora. Espere terminar para trocar ' +
+      'de perfil, assim nada é salvo no espaço errado.', 'error');
+    return;
+  }
+  if (profile.pinHash) {
+    pendingPinProfileId = profile.id;
+    els.profilePinText.innerHTML = '';
+    const strong = document.createElement('strong');
+    strong.textContent = 'O perfil “' + profile.name + '” tem PIN.';
+    els.profilePinText.append(strong,
+      document.createTextNode(' Digite os 4 dígitos para abrir.'));
+    els.profilePinBox.hidden = false;
+    els.profilePinInput.value = '';
+    setProfileStatus('');
+    els.profilePinInput.focus();
+    els.profilePinBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  doSwitchProfile(profile);
+}
+
+function submitProfilePin() {
+  const profile = profiles.find((p) => p.id === pendingPinProfileId);
+  if (!profile) return;
+  if (!verifyPin(profile, els.profilePinInput.value.trim())) {
+    setProfileStatus('PIN incorreto. Confira os 4 dígitos e tente de novo.', 'error');
+    els.profilePinInput.value = '';
+    els.profilePinInput.focus();
+    return;
+  }
+  doSwitchProfile(profile);
+}
+
+function startEditProfile(profile) {
+  editingProfileId = profile.id;
+  els.profileFormTitle.textContent = 'Editar perfil';
+  els.profileSaveBtn.textContent = 'Salvar perfil';
+  els.profileNameInput.value = profile.name === 'Meu perfil' ? '' : profile.name;
+  els.profileNameInput.placeholder = 'Ex.: Prof. Willians';
+  els.profileNewPinInput.value = '';
+  els.profileNewPinInput.placeholder = profile.pinHash ? 'Manter PIN atual' : 'Sem PIN';
+  els.profileRemovePinWrap.hidden = !profile.pinHash;
+  els.profileRemovePin.checked = false;
+  els.profileCancelEditBtn.hidden = false;
+  renderProfileColors(profile.color);
+  setProfileStatus('');
+  els.profileNameInput.focus();
+  els.profileForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function resetProfileForm() {
+  editingProfileId = null;
+  els.profileFormTitle.textContent = 'Criar perfil de professor';
+  els.profileSaveBtn.textContent = 'Criar perfil';
+  els.profileNameInput.value = '';
+  els.profileNewPinInput.value = '';
+  els.profileNewPinInput.placeholder = 'Sem PIN';
+  els.profileRemovePinWrap.hidden = true;
+  els.profileRemovePin.checked = false;
+  els.profileCancelEditBtn.hidden = true;
+  renderProfileColors(PROFILE_COLORS[profiles.length % PROFILE_COLORS.length]);
+}
+
+function handleProfileForm(event) {
+  event.preventDefault();
+  const name = els.profileNameInput.value.trim().slice(0, 40);
+  const pin = els.profileNewPinInput.value.trim();
+  if (!name) {
+    setProfileStatus('Dê um nome ao perfil (ex.: Prof. Willians).', 'error');
+    els.profileNameInput.focus();
+    return;
+  }
+  if (pin && !/^\d{4}$/.test(pin)) {
+    setProfileStatus('O PIN precisa ter exatamente 4 dígitos, ou deixe o campo vazio para não usar PIN.', 'error');
+    els.profileNewPinInput.focus();
+    return;
+  }
+
+  if (editingProfileId) {
+    const profile = profiles.find((p) => p.id === editingProfileId);
+    if (!profile) { resetProfileForm(); return; }
+    profile.name = name;
+    profile.color = selectedProfileColor();
+    if (els.profileRemovePin.checked) {
+      profile.pinSalt = '';
+      profile.pinHash = '';
+    } else if (pin) {
+      profile.pinSalt = newPinSalt();
+      profile.pinHash = hashPin(pin, profile.pinSalt);
+    }
+    saveProfiles();
+    resetProfileForm();
+    renderProfileChrome();
+    renderProfileList();
+    setProfileStatus('Perfil “' + name + '” salvo.');
+    return;
+  }
+
+  if (profiles.length >= MAX_PROFILES) {
+    setProfileStatus('Este aparelho já tem ' + MAX_PROFILES +
+      ' perfis. Exclua um perfil que não é mais usado para criar outro.', 'error');
+    return;
+  }
+  const profile = createProfileRecord(
+    name, selectedProfileColor(), newProfileId(), new Date().toISOString());
+  if (pin) {
+    profile.pinSalt = newPinSalt();
+    profile.pinHash = hashPin(pin, profile.pinSalt);
+  }
+  profiles.push(profile);
+  saveProfiles();
+  resetProfileForm();
+  if (profileSwitchBlocked()) {
+    renderProfileList();
+    setProfileStatus('Perfil “' + name + '” criado. Termine a partida/mediação ' +
+      'para trocar para ele.');
+    return;
+  }
+  doSwitchProfile(profile);
+}
+
+function deleteProfile(profile) {
+  if (profileSwitchBlocked()) {
+    setProfileStatus('Termine a partida/mediação antes de excluir perfis.', 'error');
+    return;
+  }
+  if (typeof sheetSync !== 'undefined' && sheetSync.anySyncing()) {
+    setProfileStatus('Uma planilha está sincronizando agora. Espere terminar para excluir.', 'error');
+    return;
+  }
+  const confirmed = window.confirm(
+    'Excluir o perfil “' + profile.name + '” deste aparelho?\n\n' +
+    'Isso apaga SÓ os dados deste perfil: questões mediadas, bancos, ' +
+    'planilhas conectadas, rascunhos e preferências dele. Os outros ' +
+    'perfis e os bancos prontos não são afetados. Não dá para desfazer.');
+  if (!confirmed) return;
+  const typed = window.prompt(
+    'Para confirmar, digite o nome do perfil exatamente como está: ' + profile.name);
+  if (!typed || typed.trim().toLowerCase() !== profile.name.trim().toLowerCase()) {
+    setProfileStatus('Exclusão cancelada: o nome digitado não confere.', 'error');
+    return;
+  }
+  const wasActive = profile.id === activeProfileId;
+  deleteProfileData(localStorage, profile.id, PROFILE_DATA_KEYS);
+  profiles = profiles.filter((p) => p.id !== profile.id);
+  if (editingProfileId === profile.id) resetProfileForm();
+  if (!profiles.length) {
+    const first = createProfileRecord(
+      'Meu perfil', PROFILE_COLORS[0], newProfileId(), new Date().toISOString());
+    profiles = [first];
+  }
+  if (wasActive) {
+    const next = profiles[0];
+    activeProfileId = next.id;
+    unlockedProfileId = null;
+    connectionsCache = null;
+    reviewDraft = null;
+    saveProfiles();
+    renderProfileChrome();
+    if (next.pinHash) {
+      resetSetupFields();
+      updateConnection();
+      openProfileOverlay();
+      setProfileStatus('Perfil excluído. O perfil ativo agora é “' + next.name +
+        '”, que tem PIN.');
+      return;
+    }
+    els.profileOverlay.hidden = true;
+    enterProfileExperience();
+    setStatus('Perfil excluído. Você está no perfil “' + next.name + '”.');
+    return;
+  }
+  saveProfiles();
+  renderProfileList();
+  setProfileStatus('Perfil “' + profile.name + '” e os dados dele foram excluídos deste aparelho.');
+}
+
+els.profileBtn.addEventListener('click', openProfileOverlay);
+if (els.profileQuickBtn) els.profileQuickBtn.addEventListener('click', openProfileOverlay);
+els.profileWelcomeBtn.addEventListener('click', () => {
+  openProfileOverlay();
+  const profile = activeProfile();
+  if (profile) startEditProfile(profile);
+});
+els.profileCloseBtn.addEventListener('click', closeProfileOverlay);
+els.profileOverlay.addEventListener('click', (event) => {
+  if (event.target === els.profileOverlay) closeProfileOverlay();
+});
+els.profilePinBtn.addEventListener('click', submitProfilePin);
+els.profilePinInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); submitProfilePin(); }
+});
+els.profilePinCancelBtn.addEventListener('click', () => {
+  pendingPinProfileId = null;
+  els.profilePinBox.hidden = true;
+  setProfileStatus('');
+});
+els.profileForm.addEventListener('submit', handleProfileForm);
+els.profileCancelEditBtn.addEventListener('click', () => {
+  resetProfileForm();
+  setProfileStatus('');
+});
+
+
 setupDraftPersistence();
 renderIdeas();
-updateMuteBtn();
 setupCreateSheetLink();
 setupUploadDropZone();
-loadConnections();
-updateConnection();
+renderProfileChrome();
+renderProfileColors(PROFILE_COLORS[profiles.length % PROFILE_COLORS.length]);
 checkAiConfig();
-setTimeout(() => {
-  if (navigator.onLine) sheetSync.syncAllAuto('open');
-}, 1200);
-
-/* Revisão interrompida (recarregou, fechou a aba, acabou a bateria):
-   reabre a mediação de onde parou, sem gerar de novo nem gastar cota. */
-const restoredReviewDraft = loadReviewDraft();
-if (restoredReviewDraft) {
-  openReview(restoredReviewDraft, { restored: true });
+if (profileLocked()) {
+  /* Perfil ativo com PIN: nada do espaço pessoal é lido, exibido ou
+     sincronizado até abrir com o PIN (ou trocar de perfil). */
+  updateConnection();
+  openProfileOverlay();
+} else {
+  /* Entra na experiência do perfil ativo; revisão interrompida
+     (recarregou, fechou a aba) reabre a mediação daquele professor. */
+  enterProfileExperience();
 }

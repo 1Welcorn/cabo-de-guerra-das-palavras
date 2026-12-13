@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="pt-BR" data-asset-version="v24-salvar-mediacao-1">
+<html lang="pt-BR" data-asset-version="v25-perfis-professor-1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e o conteúdo principal e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
   <meta name="theme-color" content="#101c42">
   <title>Cabo de Guerra das Palavras</title>
-  <link rel="manifest" href="manifest.webmanifest?v=v24-salvar-mediacao-1">
-  <link rel="icon" href="icon.svg?v=v24-salvar-mediacao-1" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg?v=v24-salvar-mediacao-1">
-  <link rel="stylesheet" href="styles.css?v=v24-salvar-mediacao-1">
+  <link rel="manifest" href="manifest.webmanifest?v=v25-perfis-professor-1">
+  <link rel="icon" href="icon.svg?v=v25-perfis-professor-1" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg?v=v25-perfis-professor-1">
+  <link rel="stylesheet" href="styles.css?v=v25-perfis-professor-1">
   <script>
     /* Autocorreção de mistura de versões: se um service worker antigo
        entregar CSS de outra versão para este HTML (fundo claro com
        arena nova), limpa os caches uma única vez e recarrega. Só
        online, para nunca destruir o app shell offline. */
     (function () {
-      var expected = 'v24-salvar-mediacao-1';
+      var expected = 'v25-perfis-professor-1';
       try {
         var loaded = getComputedStyle(document.documentElement)
           .getPropertyValue('--cabo-asset-version').trim();
@@ -70,6 +70,10 @@
       </div>
     </div>
     <div class="topbar-actions">
+      <button id="profileBtn" class="ghost-btn profile-btn" type="button" aria-haspopup="dialog">
+        <span id="profileAvatar" class="profile-avatar" aria-hidden="true">P</span>
+        <span id="profileBtnText">Meu perfil</span>
+      </button>
       <span id="connectionBadge" class="connection-badge online" role="status" aria-live="polite">Online</span>
       <button id="installBtn" class="ghost-btn" type="button" hidden>Instalar o jogo</button>
       <button id="muteBtn" class="ghost-btn" type="button" aria-pressed="false">Som: ligado</button>
@@ -125,11 +129,18 @@
         </svg>
       </div>
 
+      <div id="profileWelcome" class="profile-welcome" hidden>
+        <p><strong id="profileWelcomeTitle">Olá!</strong>
+        <span id="profileWelcomeText">Este é o seu espaço pessoal neste aparelho: suas questões, bancos, planilha e escolhas ficam separados dos outros professores. Dê seu nome ao perfil para reconhecer de quem é.</span></p>
+        <button id="profileWelcomeBtn" class="secondary-btn" type="button">Dar nome ao meu perfil</button>
+      </div>
+
       <nav class="quick-nav" aria-label="Ir para uma seção da tela inicial">
         <a class="quick-nav-chip" href="#iaCard">Partida com IA</a>
         <a class="quick-nav-chip" href="#uploadCard">Enviar planilha</a>
         <a class="quick-nav-chip" href="#bankCard">Banco offline</a>
         <a class="quick-nav-chip" href="#sheetsCard">Planilha conectada</a>
+        <button id="profileQuickBtn" class="quick-nav-chip" type="button">Meu perfil</button>
       </nav>
 
       <div id="iaCard" class="setup-card">
@@ -619,12 +630,70 @@
   </main>
 
   <footer>
-    <p>Cabo de Guerra das Palavras — feito para a sala de aula. Bancos e partidas salvas ficam só neste navegador/aparelho.</p>
+    <p>Cabo de Guerra das Palavras — feito para a sala de aula. Cada perfil de professor guarda suas questões e bancos só neste navegador/aparelho, separados dos outros perfis.</p>
   </footer>
+
+
+  <!-- ===================== PERFIS DE PROFESSOR ===================== -->
+  <div id="profileOverlay" class="profile-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+    <div class="profile-card">
+      <div class="profile-card-head">
+        <h2 id="profileTitle">Quem está usando?</h2>
+        <button id="profileCloseBtn" class="ghost-btn" type="button">Fechar</button>
+      </div>
+      <p class="lead">Cada professor tem seu <strong>espaço pessoal neste aparelho</strong>: questões mediadas, bancos, planilha conectada, rascunhos e preferências ficam separados por perfil. Os bancos prontos são comuns a todos.</p>
+      <p id="profileStatus" class="status" role="status" aria-live="polite"></p>
+      <ul id="profileList" class="profile-list"></ul>
+
+      <div id="profilePinBox" class="profile-pin-box" hidden>
+        <p id="profilePinText"><strong>Este perfil tem PIN.</strong> Digite os 4 dígitos para abrir.</p>
+        <div class="profile-pin-row">
+          <input id="profilePinInput" type="password" inputmode="numeric" autocomplete="off"
+                 maxlength="4" pattern="[0-9]{4}" aria-label="PIN de 4 dígitos" placeholder="••••">
+          <button id="profilePinBtn" class="primary-btn" type="button">Abrir perfil</button>
+          <button id="profilePinCancelBtn" class="ghost-btn" type="button">Cancelar</button>
+        </div>
+        <p class="field-help">O PIN é uma trava de conveniência neste aparelho (para a turma ou outro professor não abrir seu espaço sem querer) — não é segurança forte contra quem tem acesso ao navegador.</p>
+      </div>
+
+      <form id="profileForm" method="post" novalidate>
+        <h3 id="profileFormTitle">Criar perfil de professor</h3>
+        <div class="grid-2">
+          <label class="field">
+            <span>Nome do perfil</span>
+            <input id="profileNameInput" type="text" maxlength="40" autocomplete="off"
+                   placeholder="Ex.: Prof. Willians">
+          </label>
+          <label class="field">
+            <span>PIN opcional (4 dígitos)</span>
+            <input id="profileNewPinInput" type="password" inputmode="numeric" autocomplete="new-password"
+                   maxlength="4" pattern="[0-9]{4}" placeholder="Sem PIN">
+          </label>
+        </div>
+        <fieldset class="profile-colors">
+          <legend>Cor do perfil</legend>
+          <div id="profileColorRow" class="profile-color-row"></div>
+        </fieldset>
+        <label id="profileRemovePinWrap" class="profile-check" hidden>
+          <input id="profileRemovePin" type="checkbox"> Remover o PIN deste perfil
+        </label>
+        <div class="profile-form-actions">
+          <button id="profileSaveBtn" class="primary-btn" type="submit">Criar perfil</button>
+          <button id="profileCancelEditBtn" class="ghost-btn" type="button" hidden>Cancelar edição</button>
+        </div>
+        <p class="field-help">O PIN nunca é guardado em texto puro (só uma impressão com sal). Se esquecer o PIN, não há recuperação — o perfil continua existindo, mas não abre; por isso ele é opcional.</p>
+      </form>
+
+      <div class="profile-login-door">
+        <h3>Entrar com login para sincronizar entre computadores</h3>
+        <p>O <strong>perfil local já funciona sem conta</strong>, neste aparelho. Quando o dono deste site conectar o serviço de contas, você poderá entrar com <strong>Google ou e-mail</strong> e o mesmo espaço pessoal — questões, bancos e configurações — vai acompanhar você entre computadores, mantendo a cópia offline para a sala de aula. Por enquanto não há login ativo aqui: ninguém vai pedir sua senha neste jogo.</p>
+      </div>
+    </div>
+  </div>
 
   <div id="confetti" class="confetti" aria-hidden="true"></div>
 
-  <script src="modelo-planilha.js?v=v24-salvar-mediacao-1" defer></script>
-  <script src="app.js?v=v24-salvar-mediacao-1" defer></script>
+  <script src="modelo-planilha.js?v=v25-perfis-professor-1" defer></script>
+  <script src="app.js?v=v25-perfis-professor-1" defer></script>
 </body>
 </html>
