@@ -1265,7 +1265,7 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
   /* marcador lido pela autocorreção do index.html: precisa ser
      igual à versão (?v=) dos assets e ao CACHE_VERSION do sw.js */
-  --cabo-asset-version: v22-modelo-gemini-1;
+  --cabo-asset-version: v23-mediacao-ia-1;
 }
 
 body {
@@ -1726,4 +1726,157 @@ footer { color: var(--muted); }
   #gameScreen.long-text .round-result,
   #gameScreen.long-text .panel-name { display: none; }
   #gameScreen.long-text .option-btn { padding: 6px 26px; }
+}
+
+/* =====================================================================
+   Mediação do professor (v23): revisão das questões geradas com IA
+   antes da partida — editar, excluir, aprovar e levar as aprovadas
+   para a planilha vigente. Mesmo tema azul-marinho do restante.
+   ===================================================================== */
+body[data-screen="review"] .quick-nav { display: none; }
+.review-mediation-card h3 { color: #ffffff; margin: 0 0 10px; }
+.review-summary {
+  font-weight: 800;
+  color: #ffe9a8;
+  background: rgba(245, 179, 1, 0.12);
+  border: 2px solid var(--gold);
+  border-radius: 14px;
+  padding: 12px 16px;
+  line-height: 1.5;
+}
+.review-toolbar {
+  display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 4px;
+}
+.review-mediation-list {
+  list-style: none; margin: 18px 0 0; padding: 0;
+  display: grid; gap: 16px;
+}
+.review-item {
+  background: var(--card-2);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  padding: clamp(14px, 2.6vw, 24px);
+}
+.review-item.is-approved { border-color: var(--ok); }
+.review-item.is-removed { opacity: 0.72; border-style: dashed; }
+.review-item-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-bottom: 12px;
+}
+.review-item-head strong { color: #ffffff; font-size: 1.15rem; }
+.review-tag {
+  border: 1px solid #465da6;
+  background: var(--blue-soft);
+  color: #dbe7ff;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.review-tag-category { border-color: var(--gold); color: #ffe9a8; background: rgba(245, 179, 1, 0.12); }
+.review-approved-badge {
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 0.86rem;
+  font-weight: 900;
+  color: #063d28;
+  background: var(--ok);
+}
+.review-textarea {
+  width: 100%;
+  border: 2px solid #465da6;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--field);
+  color: #ffffff;
+  font: inherit;
+  font-size: 1.05rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+.review-textarea:focus {
+  border-color: var(--gold);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(245, 179, 1, 0.35);
+}
+.review-options { margin: 4px 0 16px; display: grid; gap: 8px; }
+.review-options-title { margin: 0 0 2px; font-weight: 700; color: #eaf0ff; }
+.review-option-row {
+  display: flex; align-items: center; gap: 10px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: rgba(16, 28, 66, 0.6);
+}
+.review-option-row.is-correct {
+  border-color: var(--ok);
+  background: rgba(46, 230, 168, 0.12);
+}
+.review-option-row input[type="radio"] {
+  width: 22px; height: 22px; flex: none;
+  accent-color: var(--ok);
+}
+.review-option-letter {
+  flex: none;
+  width: 30px; height: 30px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: var(--blue-soft);
+  color: #dbe7ff;
+  font-weight: 900;
+}
+.review-option-row.is-correct .review-option-letter {
+  background: var(--ok);
+  color: #063d28;
+}
+.review-option-input {
+  flex: 1; min-width: 0;
+  border: 2px solid #465da6;
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-height: 48px;
+  background: var(--field);
+  color: #ffffff;
+  font: inherit;
+  font-size: 1.02rem;
+}
+.review-option-input:focus {
+  border-color: var(--gold);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(245, 179, 1, 0.35);
+}
+.review-option-fixed { font-weight: 700; color: #ffffff; padding: 8px 0; }
+.review-remove-alt-btn { min-height: 44px; padding: 7px 14px; }
+.review-item-error { margin: 0 0 12px; }
+.review-item-actions {
+  display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px;
+}
+.review-sheet-panel {
+  margin-top: 22px;
+  background: var(--card-2);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  padding: clamp(14px, 2.6vw, 24px);
+}
+.review-sheet-actions {
+  display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0;
+}
+.review-merge-row {
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
+  margin-top: 14px;
+}
+.review-merge-field { flex: 1 1 280px; margin-bottom: 0; }
+.review-actions {
+  display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px;
+}
+.review-actions .primary-btn { flex: 1 1 280px; }
+@media (max-width: 640px) {
+  .review-toolbar .secondary-btn, .review-toolbar .ghost-btn,
+  .review-sheet-actions .secondary-btn, .review-sheet-actions .ghost-btn,
+  .review-item-actions .secondary-btn, .review-item-actions .ghost-btn,
+  .review-actions .secondary-btn, .review-merge-row .secondary-btn {
+    flex: 1 1 100%;
+  }
+  .review-option-row { flex-wrap: wrap; }
+  .review-option-input { flex: 1 1 calc(100% - 110px); }
 }

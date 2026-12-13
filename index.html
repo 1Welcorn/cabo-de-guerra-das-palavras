@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="pt-BR" data-asset-version="v22-modelo-gemini-1">
+<html lang="pt-BR" data-asset-version="v23-mediacao-ia-1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e o conteúdo principal e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
   <meta name="theme-color" content="#101c42">
   <title>Cabo de Guerra das Palavras</title>
-  <link rel="manifest" href="manifest.webmanifest?v=v22-modelo-gemini-1">
-  <link rel="icon" href="icon.svg?v=v22-modelo-gemini-1" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg?v=v22-modelo-gemini-1">
-  <link rel="stylesheet" href="styles.css?v=v22-modelo-gemini-1">
+  <link rel="manifest" href="manifest.webmanifest?v=v23-mediacao-ia-1">
+  <link rel="icon" href="icon.svg?v=v23-mediacao-ia-1" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg?v=v23-mediacao-ia-1">
+  <link rel="stylesheet" href="styles.css?v=v23-mediacao-ia-1">
   <script>
     /* Autocorreção de mistura de versões: se um service worker antigo
        entregar CSS de outra versão para este HTML (fundo claro com
        arena nova), limpa os caches uma única vez e recarrega. Só
        online, para nunca destruir o app shell offline. */
     (function () {
-      var expected = 'v22-modelo-gemini-1';
+      var expected = 'v23-mediacao-ia-1';
       try {
         var loaded = getComputedStyle(document.documentElement)
           .getPropertyValue('--cabo-asset-version').trim();
@@ -134,7 +134,7 @@
 
       <div id="iaCard" class="setup-card">
         <h2 id="setupTitle">Monte a partida com IA</h2>
-        <p class="lead">Escreva o <strong>tema</strong> (o cenário da aula) e o <strong>conteúdo principal</strong> (o que os alunos devem aprender) e a IA monta as perguntas. Depois é só dividir a turma em dois times e projetar na lousa. Sem internet? Use o <strong>banco de perguntas (offline)</strong> logo abaixo.</p>
+        <p class="lead">Escreva o <strong>tema</strong> (o cenário da aula) e o <strong>conteúdo principal</strong> (o que os alunos devem aprender) e a IA monta as perguntas. Elas <strong>não entram no jogo sozinhas</strong>: você revisa, edita e aprova cada questão antes de iniciar — e pode levar as aprovadas para a sua planilha. Sem internet? Use o <strong>banco de perguntas (offline)</strong> logo abaixo.</p>
 
         <div id="offlineNotice" class="offline-notice" hidden>
           <strong>Você está offline.</strong> A geração com IA precisa de internet e a sincronização automática com o Google Sheets fica aguardando a conexão voltar, mas os bancos já salvos neste aparelho funcionam normalmente.
@@ -396,6 +396,70 @@
       </div>
     </section>
 
+    <!-- ===================== MEDIAÇÃO DO PROFESSOR =====================
+         As perguntas geradas com IA NÃO iniciam a partida sozinhas:
+         o professor revisa, edita, exclui e aprova questão a questão
+         (ou todas). Só as aprovadas jogam, são salvas no banco offline
+         e podem ir para a planilha vigente (copiar linhas / baixar
+         .xlsx / mesclar num banco local). -->
+    <section id="reviewScreen" class="screen" hidden aria-labelledby="reviewTitle">
+      <div class="setup-card review-mediation-card">
+        <h2 id="reviewTitle">Mediar as questões antes de jogar</h2>
+        <p id="reviewMeta" class="game-meta"></p>
+        <p class="lead">
+          A IA gerou as questões abaixo, <strong>mas a partida ainda não começou</strong> — os alunos
+          não estão vendo nada. Leia com calma, edite o que quiser, troque a alternativa correta,
+          exclua o que não servir e <strong>aprove</strong> as questões boas. Só as aprovadas entram
+          no jogo, no banco offline e na planilha. Se recarregar a página, a revisão continua daqui.
+        </p>
+        <p id="reviewNotice" class="settings-note" hidden></p>
+        <p id="reviewSummary" class="review-summary" role="status" aria-live="polite"></p>
+        <div class="review-toolbar">
+          <button id="reviewApproveAllBtn" class="secondary-btn" type="button">Aprovar todas as válidas</button>
+          <button id="reviewDiscardBtn" class="ghost-btn danger" type="button">Descartar e voltar</button>
+        </div>
+        <p id="reviewStatus" class="status" role="status" aria-live="polite"></p>
+
+        <ol id="reviewMediationList" class="review-mediation-list"></ol>
+
+        <div class="review-sheet-panel" aria-labelledby="reviewSheetTitle">
+          <h3 id="reviewSheetTitle">Levar as aprovadas para a planilha vigente</h3>
+          <p id="reviewSheetNote" class="settings-note"></p>
+          <div class="review-sheet-actions">
+            <button id="reviewCopyTsvBtn" class="secondary-btn" type="button">Copiar linhas para a planilha</button>
+            <button id="reviewDownloadXlsxBtn" class="secondary-btn" type="button">Baixar aprovadas (.xlsx)</button>
+            <button id="reviewOpenSheetBtn" class="ghost-btn" type="button" hidden>Abrir planilha padrão</button>
+          </div>
+          <p class="settings-note">
+            <strong>Copiar linhas:</strong> cole na <strong>primeira linha vazia</strong> da aba
+            <strong>Perguntas</strong> da sua planilha (Ctrl+V) — cada questão aprovada vira uma linha,
+            já nas colunas do modelo. Depois da próxima sincronização, elas aparecem no jogo como parte
+            do banco da planilha. O jogo lê a planilha pelo link compartilhado (<strong>somente leitura</strong>,
+            sem login), por isso ele <strong>não escreve direto</strong> nela: colar as linhas é o caminho
+            sem pedir sua senha do Google.
+          </p>
+          <div class="review-merge-row">
+            <label class="field review-merge-field">
+              <span>Ou adicionar a um banco local deste aparelho</span>
+              <select id="reviewMergeSelect"></select>
+            </label>
+            <button id="reviewMergeBtn" class="secondary-btn" type="button">Adicionar ao banco atual</button>
+          </div>
+          <p id="reviewSheetStatus" class="status" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="review-actions">
+          <button id="reviewStartBtn" class="primary-btn" type="button">Aprovar e iniciar o jogo</button>
+          <button id="reviewSaveBtn" class="secondary-btn" type="button">Salvar aprovadas sem jogar</button>
+        </div>
+        <p class="settings-note">
+          “Aprovar e iniciar” e “Salvar aprovadas” guardam as questões aprovadas no
+          <strong>banco offline</strong> deste aparelho (origem “Gerado com IA”), na ordem revisada,
+          para rejogar sem chamar a IA de novo. Questões não aprovadas ou excluídas ficam de fora.
+        </p>
+      </div>
+    </section>
+
     <!-- ===================== TELA DO JOGO ===================== -->
     <section id="gameScreen" class="screen" hidden aria-labelledby="gameTopic">
       <div class="game-head">
@@ -558,7 +622,7 @@
 
   <div id="confetti" class="confetti" aria-hidden="true"></div>
 
-  <script src="modelo-planilha.js?v=v22-modelo-gemini-1" defer></script>
-  <script src="app.js?v=v22-modelo-gemini-1" defer></script>
+  <script src="modelo-planilha.js?v=v23-mediacao-ia-1" defer></script>
+  <script src="app.js?v=v23-mediacao-ia-1" defer></script>
 </body>
 </html>

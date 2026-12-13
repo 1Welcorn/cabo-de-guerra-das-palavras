@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v22-modelo-gemini-1';
+const CABO_ASSET_VERSION = 'v23-mediacao-ia-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -200,6 +200,7 @@ const BANKS_KEY = 'caboDeGuerra.bancosOffline.v1';
 const CONNECTIONS_KEY = 'caboDeGuerra.planilhasConectadas.v1';
 const MUTE_KEY = 'caboDeGuerra.mudo.v1';
 const DRAFT_KEY = 'caboDeGuerra.rascunhoPartida.v1';
+const REVIEW_KEY = 'caboDeGuerra.revisaoIa.v1';
 const MAX_IMPORTED_BANKS = 40;
 const MAX_CONNECTIONS = 20;
 const MAX_QUESTIONS_PER_BANK = 200;
@@ -212,7 +213,21 @@ const LOCK_MS = 3000;
 const $ = (id) => document.getElementById(id);
 
 const els = {
-  setupScreen: $('setupScreen'), gameScreen: $('gameScreen'), endScreen: $('endScreen'),
+  setupScreen: $('setupScreen'), reviewScreen: $('reviewScreen'),
+  gameScreen: $('gameScreen'), endScreen: $('endScreen'),
+  reviewTitle: $('reviewTitle'), reviewMeta: $('reviewMeta'),
+  reviewNotice: $('reviewNotice'), reviewSummary: $('reviewSummary'),
+  reviewStatus: $('reviewStatus'), reviewMediationList: $('reviewMediationList'),
+  reviewApproveAllBtn: $('reviewApproveAllBtn'),
+  reviewDiscardBtn: $('reviewDiscardBtn'),
+  reviewSheetNote: $('reviewSheetNote'),
+  reviewCopyTsvBtn: $('reviewCopyTsvBtn'),
+  reviewDownloadXlsxBtn: $('reviewDownloadXlsxBtn'),
+  reviewOpenSheetBtn: $('reviewOpenSheetBtn'),
+  reviewMergeSelect: $('reviewMergeSelect'),
+  reviewMergeBtn: $('reviewMergeBtn'),
+  reviewSheetStatus: $('reviewSheetStatus'),
+  reviewStartBtn: $('reviewStartBtn'), reviewSaveBtn: $('reviewSaveBtn'),
   setupForm: $('setupForm'), topicInput: $('topicInput'), contentInput: $('contentInput'),
   gradeSelect: $('gradeSelect'),
   difficultySelect: $('difficultySelect'), countSelect: $('countSelect'), timeSelect: $('timeSelect'),
@@ -296,6 +311,7 @@ function shuffledIndices(n, avoidOrder) {
 function showScreen(name) {
   document.body.dataset.screen = name;
   els.setupScreen.hidden = name !== 'setup';
+  els.reviewScreen.hidden = name !== 'review';
   els.gameScreen.hidden = name !== 'game';
   els.endScreen.hidden = name !== 'end';
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2323,6 +2339,233 @@ function bankExportFileName(bank) {
 }
 
 
+/* ---------------- mediação das questões geradas com IA ----------------
+   A geração NÃO inicia a partida: as questões abrem numa tela de
+   revisão do professor, onde ele edita, exclui e aprova questão a
+   questão (ou todas). Só as aprovadas jogam, são salvas no banco
+   offline e podem ir para a planilha vigente. A revisão em andamento
+   fica em localStorage para recarregar a página não perder a geração. */
+
+const REVIEW_MIN_QUESTIONS = 4;
+
+/* Item de revisão: questão ainda editável (pode estar temporariamente
+   inválida enquanto o professor digita), com aprovação e exclusão. */
+function normalizeReviewItem(raw, index) {
+  const item = raw && typeof raw === 'object' ? raw : {};
+  const type = item.type === 'boolean' ? 'boolean' : 'multiple';
+  let options = Array.isArray(item.options)
+    ? item.options.slice(0, 4).map((o) => String(o == null ? '' : o).slice(0, 300))
+    : [];
+  if (type === 'boolean') options = ['Verdadeiro', 'Falso'];
+  while (type === 'multiple' && options.length < 2) options.push('');
+  const correctIndex = Number.isInteger(Number(item.correctIndex))
+    ? Number(item.correctIndex) : -1;
+  const normalized = {
+    id: cleanText(item.id, 80) || ('rev-' + (index || 0)),
+    question: String(item.question == null ? '' : item.question).slice(0, 800),
+    type,
+    options,
+    correctIndex,
+    explanation: String(item.explanation == null ? '' : item.explanation).slice(0, 900),
+    approved: Boolean(item.approved),
+    removed: Boolean(item.removed)
+  };
+  if (PEDAGOGICAL_CATEGORY_LABELS[item.category]) {
+    normalized.category = item.category;
+  }
+  return normalized;
+}
+
+/* Erros que impedem aprovar uma questão (lista vazia = pode aprovar). */
+function validateReviewItem(item) {
+  const errors = [];
+  if (!item || typeof item !== 'object') return ['Questão inválida.'];
+  const question = String(item.question || '').trim();
+  if (!question) errors.push('O enunciado está vazio.');
+  if (question.length > 500) errors.push('O enunciado passou de 500 caracteres — encurte um pouco.');
+  if (item.type === 'boolean') {
+    if (item.correctIndex !== 0 && item.correctIndex !== 1) {
+      errors.push('Marque se a afirmação é verdadeira ou falsa.');
+    }
+  } else {
+    const options = Array.isArray(item.options) ? item.options : [];
+    if (options.length < 2 || options.length > 4) {
+      errors.push('A questão precisa de 2 a 4 alternativas.');
+    }
+    if (options.some((o) => !String(o || '').trim())) {
+      errors.push('Há alternativa vazia — preencha ou remova a alternativa.');
+    }
+    const seen = new Set(options.map((o) => normalizeKey(o)).filter(Boolean));
+    if (seen.size !== options.filter((o) => String(o || '').trim()).length) {
+      errors.push('Há alternativas repetidas — cada uma precisa ser diferente.');
+    }
+    if (!Number.isInteger(item.correctIndex) ||
+        item.correctIndex < 0 || item.correctIndex >= options.length) {
+      errors.push('Marque qual alternativa é a correta.');
+    }
+  }
+  if (String(item.explanation || '').trim().length > 600) {
+    errors.push('A explicação passou de 600 caracteres — encurte um pouco.');
+  }
+  return errors;
+}
+
+function reviewCounts(items) {
+  const list = Array.isArray(items) ? items : [];
+  const active = list.filter((item) => item && !item.removed);
+  return {
+    total: list.length,
+    active: active.length,
+    approved: active.filter((item) => item.approved).length,
+    pending: active.filter((item) => !item.approved).length,
+    removed: list.length - active.length
+  };
+}
+
+/* Aprova todas as ativas válidas; devolve cópia nova + índices inválidos. */
+function approveAllReviewItems(items) {
+  const invalidIndices = [];
+  let approvedCount = 0;
+  const next = (Array.isArray(items) ? items : []).map((item, index) => {
+    if (!item || item.removed) return item;
+    if (validateReviewItem(item).length) {
+      invalidIndices.push(index);
+      return Object.assign({}, item, { approved: false });
+    }
+    approvedCount++;
+    return Object.assign({}, item, { approved: true });
+  });
+  return { items: next, approvedCount, invalidIndices };
+}
+
+/*
+ * Questões aprovadas prontas para jogar/salvar/planilha, na ordem
+ * revisada. Se alguma aprovada estiver inválida (editada depois de
+ * aprovar, por exemplo), nada é entregue e os índices voltam para a
+ * tela apontar o problema.
+ */
+function collectApprovedQuestions(items) {
+  const list = Array.isArray(items) ? items : [];
+  const invalidIndices = [];
+  const questions = [];
+  list.forEach((item, index) => {
+    if (!item || item.removed || !item.approved) return;
+    if (validateReviewItem(item).length) { invalidIndices.push(index); return; }
+    const validated = validateQuestion(item);
+    if (validated) questions.push(validated);
+    else invalidIndices.push(index);
+  });
+  return {
+    questions: invalidIndices.length ? [] : questions,
+    invalidIndices,
+    approvedCount: questions.length + invalidIndices.length
+  };
+}
+
+/* Rascunho de revisão restaurável (meta da lição + itens editáveis). */
+function sanitizeReviewDraft(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.items)) return null;
+  const items = raw.items.slice(0, 40).map(normalizeReviewItem);
+  if (!items.length) return null;
+  return {
+    id: cleanText(raw.id, 80) || ('g' + Date.now().toString(36)),
+    createdAt: validIsoOrNull(raw.createdAt) || new Date().toISOString(),
+    topic: cleanText(raw.topic, 160),
+    content: cleanText(raw.content, 160),
+    grade: cleanText(raw.grade, 80),
+    difficulty: normalizeDifficulty(raw.difficulty),
+    sources: (Array.isArray(raw.sources) ? raw.sources : [])
+      .filter((s) => s && typeof s === 'object')
+      .slice(0, 8)
+      .map((s) => ({
+        title: cleanText(s.title, 200),
+        url: cleanText(s.url, 500)
+      }))
+      .filter((s) => s.title || s.url),
+    notice: cleanText(raw.notice, 600),
+    items
+  };
+}
+
+/*
+ * Nome que vai na coluna Banco ao levar as aprovadas para a planilha:
+ * se há planilha conectada/padrão com banco conhecido, usa esse nome
+ * para as linhas coladas entrarem no banco vigente dela; senão, o
+ * título da lição vira um banco novo na planilha.
+ */
+function reviewSheetBankName(meta, connection) {
+  if (connection && Array.isArray(connection.bankNames) && connection.bankNames[0]) {
+    return String(connection.bankNames[0]).slice(0, 120);
+  }
+  if (connection && connection.defaultBankName) {
+    return String(connection.defaultBankName).slice(0, 120);
+  }
+  const safeMeta = meta || {};
+  return lessonTitle(safeMeta.topic, safeMeta.content) || 'Banco gerado com IA';
+}
+
+/* Linhas aprovadas nas 12 colunas do modelo (mesma fonte do .xlsx). */
+function approvedSheetRows(meta, questions, bankNameOverride) {
+  const safeMeta = meta || {};
+  return bankToSheetRows({
+    name: bankNameOverride || reviewSheetBankName(safeMeta, null),
+    topic: safeMeta.topic || lessonTitle(safeMeta.topic, safeMeta.content),
+    grade: safeMeta.grade || '',
+    difficulty: safeMeta.difficulty || 'media',
+    questions: Array.isArray(questions) ? questions : []
+  });
+}
+
+/*
+ * TSV para colar direto no Google Sheets: células com tab, quebra de
+ * linha ou aspas vão entre aspas (aspas internas dobradas), como o
+ * Sheets espera ao colar; célula começando com = + - @ ganha apóstrofo
+ * para não virar fórmula sem querer.
+ */
+function sheetRowsToTsv(rows) {
+  const escapeCell = (value) => {
+    let text = String(value == null ? '' : value);
+    if (/^[=+\-@]/.test(text)) text = "'" + text;
+    if (/[\t\n\r"]/.test(text)) text = '"' + text.replace(/"/g, '""') + '"';
+    return text;
+  };
+  return (Array.isArray(rows) ? rows : [])
+    .map((row) => (Array.isArray(row) ? row : []).map(escapeCell).join('\t'))
+    .join('\n');
+}
+
+/*
+ * Mescla questões aprovadas num banco local existente, sem duplicar
+ * enunciado idêntico (comparação sem acento/caixa) e respeitando o
+ * teto de perguntas por banco. Não altera o banco original.
+ */
+function mergeQuestionsIntoBank(bank, questions, maxQuestions) {
+  const safeBank = bank && typeof bank === 'object' ? bank : {};
+  const limit = maxQuestions || MAX_QUESTIONS_PER_BANK;
+  const merged = (Array.isArray(safeBank.questions) ? safeBank.questions : [])
+    .map(validateQuestion).filter(Boolean);
+  const seen = new Set(merged.map((q) => normalizeKey(q.question)));
+  let added = 0;
+  let duplicates = 0;
+  let limitSkipped = 0;
+  (Array.isArray(questions) ? questions : []).forEach((raw) => {
+    const question = validateQuestion(raw);
+    if (!question) return;
+    const key = normalizeKey(question.question);
+    if (seen.has(key)) { duplicates++; return; }
+    if (merged.length >= limit) { limitSkipped++; return; }
+    seen.add(key);
+    merged.push(question);
+    added++;
+  });
+  return {
+    bank: Object.assign({}, safeBank, { questions: merged }),
+    added,
+    duplicates,
+    limitSkipped
+  };
+}
+
 /* __PURE_END__ */
 
 /* ---------------- bancos salvos neste aparelho ---------------- */
@@ -2455,7 +2698,7 @@ function loadConnections() {
 }
 
 function isGameActive() {
-  return !els.gameScreen.hidden || !els.endScreen.hidden;
+  return !els.gameScreen.hidden || !els.endScreen.hidden || !els.reviewScreen.hidden;
 }
 
 function setConnectionStatus(text, kind) {
@@ -3536,8 +3779,6 @@ async function generateGame(event) {
       questions: data.questions,
       sources: Array.isArray(data.sources) ? data.sources : []
     };
-    const savedOffline = saveGame(game);
-    setStatus(savedOffline ? '' : 'A partida foi gerada, mas não consegui salvá-la neste aparelho para jogar offline depois (armazenamento cheio ou bloqueado).');
     // Fallback não mascara configuração quebrada: se outro provedor
     // salvou a geração, a partida avisa qual recusou e por quê.
     const fallbackFrom = Array.isArray(data.fallbackFrom) ? data.fallbackFrom : [];
@@ -3560,13 +3801,21 @@ async function generateGame(event) {
         ).join('; ') + '.'
       : '';
     const fallbackNotice = [providerNotice, modelNotice].filter(Boolean).join(' ');
-    startGame({
-      ...game,
-      demo: false,
-      sourceLabel: savedOffline ? 'Gerado com IA e salvo no banco offline' : 'Gerado com IA',
-      bankNotice: [fallbackNotice,
-        savedOffline ? '' : 'Esta partida não pôde ser salva neste aparelho para jogar offline depois.'
-      ].filter(Boolean).join(' ')
+    /* Mediação do professor: gerar NÃO inicia a partida. As questões
+       abrem na revisão (persistida neste aparelho) e só as aprovadas
+       jogam, são salvas no banco offline e vão para a planilha. */
+    setStatus('');
+    openReview({
+      id: game.id,
+      createdAt: game.createdAt,
+      topic: game.topic,
+      content: game.content,
+      grade: game.grade,
+      difficulty: game.difficulty,
+      sources: game.sources,
+      notice: fallbackNotice,
+      items: game.questions.map((question, index) =>
+        normalizeReviewItem(question, index))
     });
   } catch (err) {
     if (err && err.name === 'AbortError') {
@@ -3581,6 +3830,623 @@ async function generateGame(event) {
     clearTimeout(timeoutId);
     updateConnection();
   }
+}
+
+/* ---------------- mediação do professor (revisão da IA) ----------------
+   Gerar não inicia a partida: abre esta revisão. Só questões aprovadas
+   jogam, são salvas no banco offline e vão para a planilha vigente.
+   A revisão em andamento persiste em localStorage (REVIEW_KEY), então
+   recarregar a página restaura as questões sem gastar cota de novo. */
+
+let reviewDraft = null;
+let reviewSavedSignature = '';
+
+function persistReviewDraft() {
+  if (!reviewDraft) return;
+  try {
+    localStorage.setItem(REVIEW_KEY, JSON.stringify(reviewDraft));
+  } catch (e) { /* armazenamento cheio/bloqueado: a revisão segue na tela */ }
+}
+
+function clearReviewDraft() {
+  reviewDraft = null;
+  reviewSavedSignature = '';
+  try { localStorage.removeItem(REVIEW_KEY); } catch (e) { /* ignora */ }
+}
+
+function loadReviewDraft() {
+  try {
+    const raw = localStorage.getItem(REVIEW_KEY);
+    return raw ? sanitizeReviewDraft(JSON.parse(raw)) : null;
+  } catch (e) { return null; }
+}
+
+function setReviewStatus(text, kind) {
+  els.reviewStatus.textContent = text || '';
+  els.reviewStatus.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function setReviewSheetStatus(text, kind) {
+  els.reviewSheetStatus.textContent = text || '';
+  els.reviewSheetStatus.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function openReview(draft, options) {
+  const opts = options || {};
+  reviewDraft = sanitizeReviewDraft(draft);
+  if (!reviewDraft) return false;
+  reviewSavedSignature = '';
+  persistReviewDraft();
+  renderMediationReview();
+  showScreen('review');
+  if (opts.restored) {
+    setReviewStatus('Revisão restaurada neste aparelho — as questões geradas não se perderam. Continue mediando de onde parou.');
+  }
+  els.reviewTitle.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return true;
+}
+
+function reviewApprovedSignature() {
+  if (!reviewDraft) return '';
+  return JSON.stringify(collectApprovedQuestions(reviewDraft.items).questions);
+}
+
+function refreshReviewChrome() {
+  if (!reviewDraft) return;
+  const counts = reviewCounts(reviewDraft.items);
+  const collected = collectApprovedQuestions(reviewDraft.items);
+  const approvedValid = collected.invalidIndices.length ? 0 : collected.questions.length;
+  els.reviewSummary.textContent =
+    counts.approved + ' de ' + counts.active + ' questões aprovadas' +
+    (counts.removed ? ' · ' + counts.removed + ' excluída(s)' : '') +
+    ' · mínimo de ' + REVIEW_MIN_QUESTIONS + ' aprovadas para jogar/salvar.' +
+    (counts.pending
+      ? ' As ' + counts.pending + ' não aprovada(s) ficam fora da partida.'
+      : ' Todas as questões restantes estão aprovadas.');
+  els.reviewStartBtn.disabled = approvedValid < REVIEW_MIN_QUESTIONS;
+  els.reviewSaveBtn.disabled = approvedValid < REVIEW_MIN_QUESTIONS;
+  els.reviewApproveAllBtn.disabled = counts.pending === 0;
+  const sheetReady = approvedValid >= 1;
+  els.reviewCopyTsvBtn.disabled = !sheetReady;
+  els.reviewDownloadXlsxBtn.disabled = !sheetReady;
+  els.reviewMergeBtn.disabled = !sheetReady || !els.reviewMergeSelect.value;
+  const savedCurrent = reviewSavedSignature &&
+    reviewSavedSignature === reviewApprovedSignature();
+  els.reviewDiscardBtn.textContent = savedCurrent
+    ? 'Fechar revisão (aprovadas já salvas)'
+    : 'Descartar e voltar';
+}
+
+function renderReviewSheetPanel() {
+  const connection = getDefaultConnection(loadConnections());
+  const openUrl = connection ? sheetOpenUrl(connection.source) : '';
+  const bankName = reviewSheetBankName(reviewDraft, connection);
+  els.reviewSheetNote.textContent = connection
+    ? 'Planilha padrão conectada: ' + connectionDisplayName(connection) +
+      '. As linhas copiadas/baixadas usam a coluna Banco = “' + bankName +
+      '”, para entrarem nesse banco ao colar na planilha. A escrita é por colagem ' +
+      '(o jogo só lê a planilha pelo link, sem login) — depois de colar, a ' +
+      'sincronização automática traz as questões de volta para o jogo.'
+    : 'Nenhuma planilha conectada ainda neste aparelho. Você pode copiar as linhas ' +
+      'ou baixar o .xlsx das aprovadas e colar/importar na sua planilha (coluna Banco = “' +
+      bankName + '”), ou conectar a planilha na tela inicial para o jogo sincronizar ' +
+      'automaticamente. O jogo lê a planilha pelo link compartilhado (somente leitura, ' +
+      'sem login), por isso não escreve direto nela.';
+  els.reviewOpenSheetBtn.hidden = !openUrl;
+  els.reviewOpenSheetBtn.onclick = openUrl
+    ? () => window.open(openUrl, '_blank', 'noopener,noreferrer')
+    : null;
+
+  const previousSelection = els.reviewMergeSelect.value;
+  els.reviewMergeSelect.innerHTML = '';
+  const mergeable = loadImportedBanks()
+    .filter((bank) => !(bank.origin === 'sheets' && bank.connectionId));
+  if (!mergeable.length) {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = 'Nenhum banco local editável (envie uma planilha do aparelho primeiro)';
+    els.reviewMergeSelect.appendChild(option);
+  } else {
+    mergeable.forEach((bank) => {
+      const option = document.createElement('option');
+      option.value = bank.id;
+      option.textContent = bank.name + ' — ' + bank.questions.length +
+        ' perguntas · ' + originLabel(bank);
+      els.reviewMergeSelect.appendChild(option);
+    });
+    els.reviewMergeSelect.value =
+      mergeable.some((bank) => bank.id === previousSelection)
+        ? previousSelection
+        : mergeable[0].id;
+  }
+}
+
+function markReviewItemEdited(item, card) {
+  if (item.approved) {
+    item.approved = false;
+    if (card) {
+      card.classList.remove('is-approved');
+      const badge = card.querySelector('.review-approved-badge');
+      if (badge) badge.hidden = true;
+      const approveBtn = card.querySelector('.review-approve-btn');
+      if (approveBtn) approveBtn.textContent = 'Aprovar questão';
+    }
+    setReviewStatus('Questão editada depois de aprovada: aprove de novo para ela voltar a valer.');
+  }
+  persistReviewDraft();
+  refreshReviewChrome();
+}
+
+function renderMediationReview() {
+  if (!reviewDraft) return;
+  const title = lessonTitle(reviewDraft.topic, reviewDraft.content) || 'Lição gerada com IA';
+  els.reviewTitle.textContent = 'Mediar as questões: ' + title;
+  const diffLabel = { facil: 'Fácil', media: 'Média', dificil: 'Difícil' }[reviewDraft.difficulty] ||
+    reviewDraft.difficulty;
+  els.reviewMeta.textContent = [reviewDraft.grade, diffLabel,
+    reviewDraft.items.length + ' questões geradas'].filter(Boolean).join(' · ');
+  els.reviewNotice.hidden = !reviewDraft.notice;
+  els.reviewNotice.textContent = reviewDraft.notice || '';
+  setReviewStatus('');
+  setReviewSheetStatus('');
+
+  els.reviewMediationList.innerHTML = '';
+  reviewDraft.items.forEach((item, index) => {
+    els.reviewMediationList.appendChild(reviewItemCard(item, index));
+  });
+  renderReviewSheetPanel();
+  refreshReviewChrome();
+}
+
+function reviewItemCard(item, index) {
+  const li = document.createElement('li');
+  li.className = 'review-item' + (item.approved ? ' is-approved' : '') +
+    (item.removed ? ' is-removed' : '');
+  li.dataset.reviewIndex = String(index);
+
+  const head = document.createElement('div');
+  head.className = 'review-item-head';
+  const heading = document.createElement('strong');
+  heading.textContent = 'Questão ' + (index + 1);
+  head.appendChild(heading);
+  const typeTag = document.createElement('span');
+  typeTag.className = 'review-tag';
+  typeTag.textContent = item.type === 'boolean' ? 'Verdadeiro ou falso' : 'Múltipla escolha';
+  head.appendChild(typeTag);
+  if (item.category && PEDAGOGICAL_CATEGORY_LABELS[item.category]) {
+    const categoryTag = document.createElement('span');
+    categoryTag.className = 'review-tag review-tag-category';
+    categoryTag.textContent = 'Tipo de prática: ' + PEDAGOGICAL_CATEGORY_LABELS[item.category];
+    head.appendChild(categoryTag);
+  }
+  const badge = document.createElement('span');
+  badge.className = 'review-approved-badge';
+  badge.textContent = '✓ Aprovada';
+  badge.hidden = !item.approved;
+  head.appendChild(badge);
+  li.appendChild(head);
+
+  if (item.removed) {
+    const removedText = document.createElement('p');
+    removedText.className = 'settings-note';
+    removedText.textContent = 'Questão excluída da mediação — ela não joga, não é salva e não vai para a planilha.';
+    li.appendChild(removedText);
+    const restoreBtn = document.createElement('button');
+    restoreBtn.type = 'button';
+    restoreBtn.className = 'ghost-btn';
+    restoreBtn.textContent = 'Restaurar questão';
+    restoreBtn.addEventListener('click', () => {
+      item.removed = false;
+      persistReviewDraft();
+      renderMediationReview();
+      setReviewStatus('Questão ' + (index + 1) + ' restaurada. Aprove para ela valer.');
+    });
+    li.appendChild(restoreBtn);
+    return li;
+  }
+
+  const questionLabel = document.createElement('label');
+  questionLabel.className = 'field';
+  const questionSpan = document.createElement('span');
+  questionSpan.textContent = 'Enunciado';
+  const questionInput = document.createElement('textarea');
+  questionInput.className = 'review-textarea';
+  questionInput.rows = 3;
+  questionInput.value = item.question;
+  questionInput.setAttribute('aria-label', 'Enunciado da questão ' + (index + 1));
+  questionInput.addEventListener('input', () => {
+    item.question = questionInput.value;
+    errorLine.hidden = true;
+    markReviewItemEdited(item, li);
+  });
+  questionLabel.append(questionSpan, questionInput);
+  li.appendChild(questionLabel);
+
+  const optionsWrap = document.createElement('div');
+  optionsWrap.className = 'review-options';
+  const optionsTitle = document.createElement('p');
+  optionsTitle.className = 'review-options-title';
+  optionsTitle.textContent = item.type === 'boolean'
+    ? 'Marque a resposta correta:'
+    : 'Alternativas — marque a correta e edite os textos:';
+  optionsWrap.appendChild(optionsTitle);
+
+  item.options.forEach((optionText, optionIndex) => {
+    const row = document.createElement('div');
+    row.className = 'review-option-row' +
+      (item.correctIndex === optionIndex ? ' is-correct' : '');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'review-correct-' + index;
+    radio.checked = item.correctIndex === optionIndex;
+    radio.setAttribute('aria-label',
+      'Marcar alternativa ' + 'ABCD'[optionIndex] + ' como correta');
+    radio.addEventListener('change', () => {
+      item.correctIndex = optionIndex;
+      optionsWrap.querySelectorAll('.review-option-row').forEach((other, otherIndex) => {
+        other.classList.toggle('is-correct', otherIndex === optionIndex);
+      });
+      errorLine.hidden = true;
+      markReviewItemEdited(item, li);
+    });
+    const letter = document.createElement('span');
+    letter.className = 'review-option-letter';
+    letter.textContent = item.type === 'boolean'
+      ? (optionIndex === 0 ? 'V' : 'F')
+      : 'ABCD'[optionIndex];
+    row.append(radio, letter);
+    if (item.type === 'boolean') {
+      const fixed = document.createElement('span');
+      fixed.className = 'review-option-fixed';
+      fixed.textContent = optionText;
+      row.appendChild(fixed);
+    } else {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'review-option-input';
+      input.value = optionText;
+      input.setAttribute('aria-label',
+        'Texto da alternativa ' + 'ABCD'[optionIndex] + ' da questão ' + (index + 1));
+      input.addEventListener('input', () => {
+        item.options[optionIndex] = input.value;
+        errorLine.hidden = true;
+        markReviewItemEdited(item, li);
+      });
+      row.appendChild(input);
+      if (item.options.length > 2) {
+        const removeAltBtn = document.createElement('button');
+        removeAltBtn.type = 'button';
+        removeAltBtn.className = 'ghost-btn review-remove-alt-btn';
+        removeAltBtn.textContent = 'Remover';
+        removeAltBtn.setAttribute('aria-label',
+          'Remover alternativa ' + 'ABCD'[optionIndex] + ' da questão ' + (index + 1));
+        removeAltBtn.addEventListener('click', () => {
+          item.options.splice(optionIndex, 1);
+          if (item.correctIndex === optionIndex) item.correctIndex = -1;
+          else if (item.correctIndex > optionIndex) item.correctIndex--;
+          item.approved = false;
+          persistReviewDraft();
+          renderMediationReview();
+        });
+        row.appendChild(removeAltBtn);
+      }
+    }
+    optionsWrap.appendChild(row);
+  });
+
+  if (item.type === 'multiple' && item.options.length < 4) {
+    const addAltBtn = document.createElement('button');
+    addAltBtn.type = 'button';
+    addAltBtn.className = 'ghost-btn';
+    addAltBtn.textContent = 'Adicionar alternativa';
+    addAltBtn.addEventListener('click', () => {
+      item.options.push('');
+      item.approved = false;
+      persistReviewDraft();
+      renderMediationReview();
+    });
+    optionsWrap.appendChild(addAltBtn);
+  }
+  li.appendChild(optionsWrap);
+
+  const explanationLabel = document.createElement('label');
+  explanationLabel.className = 'field';
+  const explanationSpan = document.createElement('span');
+  explanationSpan.textContent = 'Explicação (mostrada depois da rodada)';
+  const explanationInput = document.createElement('textarea');
+  explanationInput.className = 'review-textarea';
+  explanationInput.rows = 2;
+  explanationInput.value = item.explanation || '';
+  explanationInput.setAttribute('aria-label', 'Explicação da questão ' + (index + 1));
+  explanationInput.addEventListener('input', () => {
+    item.explanation = explanationInput.value;
+    errorLine.hidden = true;
+    markReviewItemEdited(item, li);
+  });
+  explanationLabel.append(explanationSpan, explanationInput);
+  li.appendChild(explanationLabel);
+
+  const errorLine = document.createElement('p');
+  errorLine.className = 'status error review-item-error';
+  errorLine.setAttribute('role', 'alert');
+  errorLine.hidden = true;
+  li.appendChild(errorLine);
+
+  const actions = document.createElement('div');
+  actions.className = 'review-item-actions';
+  const approveBtn = document.createElement('button');
+  approveBtn.type = 'button';
+  approveBtn.className = 'secondary-btn review-approve-btn';
+  approveBtn.textContent = item.approved ? 'Desaprovar' : 'Aprovar questão';
+  approveBtn.addEventListener('click', () => {
+    if (item.approved) {
+      item.approved = false;
+      persistReviewDraft();
+      renderMediationReview();
+      setReviewStatus('Questão ' + (index + 1) + ' desaprovada — ela fica fora até aprovar de novo.');
+      return;
+    }
+    const errors = validateReviewItem(item);
+    if (errors.length) {
+      errorLine.textContent = errors.join(' ');
+      errorLine.hidden = false;
+      li.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    item.approved = true;
+    persistReviewDraft();
+    renderMediationReview();
+    const counts = reviewCounts(reviewDraft.items);
+    setReviewStatus('Questão ' + (index + 1) + ' aprovada (' + counts.approved +
+      ' de ' + counts.active + ').');
+  });
+  const deleteBtn = document.createElement('button');
+  deleteBtn.type = 'button';
+  deleteBtn.className = 'ghost-btn danger';
+  deleteBtn.textContent = 'Excluir questão';
+  deleteBtn.addEventListener('click', () => {
+    item.removed = true;
+    item.approved = false;
+    persistReviewDraft();
+    renderMediationReview();
+    const counts = reviewCounts(reviewDraft.items);
+    setReviewStatus(
+      'Questão ' + (index + 1) + ' excluída. Restam ' + counts.active + ' questões (' +
+      counts.approved + ' aprovadas).' +
+      (counts.active < REVIEW_MIN_QUESTIONS
+        ? ' Atenção: com menos de ' + REVIEW_MIN_QUESTIONS +
+          ' questões não dá para jogar — restaure alguma excluída ou gere de novo.'
+        : ''),
+      counts.active < REVIEW_MIN_QUESTIONS ? 'error' : '');
+  });
+  actions.append(approveBtn, deleteBtn);
+  li.appendChild(actions);
+  return li;
+}
+
+function approvedQuestionsOrWarn(minimum) {
+  if (!reviewDraft) return null;
+  const collected = collectApprovedQuestions(reviewDraft.items);
+  if (collected.invalidIndices.length) {
+    setReviewStatus(
+      'Há questão aprovada com problema (questão ' +
+      collected.invalidIndices.map((i) => i + 1).join(', ') +
+      '). Corrija e aprove de novo antes de continuar.', 'error');
+    return null;
+  }
+  if (collected.questions.length < minimum) {
+    setReviewStatus(
+      minimum === REVIEW_MIN_QUESTIONS
+        ? 'Aprove pelo menos ' + REVIEW_MIN_QUESTIONS + ' questões para jogar/salvar — ' +
+          'por enquanto há ' + collected.questions.length + ' aprovada(s).'
+        : 'Aprove pelo menos 1 questão para levar para a planilha/banco.',
+      'error');
+    els.reviewSummary.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return null;
+  }
+  return collected.questions;
+}
+
+function saveApprovedAsAiBank(questions) {
+  return saveGame({
+    id: reviewDraft.id,
+    createdAt: reviewDraft.createdAt,
+    topic: reviewDraft.topic,
+    content: reviewDraft.content,
+    grade: reviewDraft.grade,
+    difficulty: reviewDraft.difficulty,
+    questions,
+    sources: reviewDraft.sources
+  });
+}
+
+function startApprovedGame() {
+  const questions = approvedQuestionsOrWarn(REVIEW_MIN_QUESTIONS);
+  if (!questions) return;
+  const draft = reviewDraft;
+  const savedOffline = saveApprovedAsAiBank(questions);
+  clearReviewDraft();
+  setStatus('');
+  startGame({
+    id: draft.id,
+    createdAt: draft.createdAt,
+    topic: draft.topic,
+    content: draft.content,
+    grade: draft.grade,
+    difficulty: draft.difficulty,
+    questions,
+    sources: draft.sources,
+    demo: false,
+    sourceLabel: savedOffline
+      ? 'Gerado com IA, mediado pelo professor e salvo no banco offline'
+      : 'Gerado com IA e mediado pelo professor',
+    bankNotice: [draft.notice,
+      savedOffline ? '' : 'Esta partida não pôde ser salva neste aparelho para jogar offline depois.'
+    ].filter(Boolean).join(' ')
+  });
+  renderBanks();
+}
+
+function saveApprovedWithoutPlaying() {
+  const questions = approvedQuestionsOrWarn(REVIEW_MIN_QUESTIONS);
+  if (!questions) return;
+  if (!saveApprovedAsAiBank(questions)) {
+    setReviewStatus(
+      'Não consegui salvar neste aparelho (armazenamento cheio ou bloqueado). ' +
+      'A revisão continua aqui — copie as linhas para a planilha ou baixe o .xlsx antes de fechar.',
+      'error');
+    return;
+  }
+  reviewSavedSignature = JSON.stringify(questions);
+  renderBanks();
+  refreshReviewChrome();
+  setReviewStatus(
+    questions.length + ' questões aprovadas salvas no banco offline deste aparelho ' +
+    '(origem “Gerado com IA”). Você ainda pode copiar as linhas para a planilha, ' +
+    'iniciar o jogo ou fechar a revisão.');
+}
+
+function discardReview() {
+  if (!reviewDraft) { showScreen('setup'); return; }
+  const savedCurrent = reviewSavedSignature &&
+    reviewSavedSignature === reviewApprovedSignature();
+  if (!savedCurrent &&
+      !window.confirm('Descartar as questões geradas e voltar? A revisão em andamento ' +
+        'será apagada deste aparelho e gerar de novo consome cota da IA.')) {
+    return;
+  }
+  clearReviewDraft();
+  showScreen('setup');
+  setStatus(savedCurrent
+    ? 'Revisão fechada. As questões aprovadas estão no banco offline, prontas para jogar.'
+    : 'Revisão descartada. O tema e as escolhas continuam preenchidos para gerar de novo quando quiser.');
+}
+
+async function copyApprovedTsv() {
+  const questions = approvedQuestionsOrWarn(1);
+  if (!questions) return;
+  const connection = getDefaultConnection(loadConnections());
+  const bankName = reviewSheetBankName(reviewDraft, connection);
+  const tsv = sheetRowsToTsv(approvedSheetRows(reviewDraft, questions, bankName));
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(tsv);
+    copied = true;
+  } catch (e) {
+    const helper = document.createElement('textarea');
+    helper.value = tsv;
+    helper.setAttribute('readonly', '');
+    helper.style.position = 'fixed';
+    helper.style.opacity = '0';
+    document.body.appendChild(helper);
+    helper.select();
+    try { copied = document.execCommand('copy'); } catch (err) { copied = false; }
+    helper.remove();
+  }
+  if (copied) {
+    setReviewSheetStatus(
+      questions.length + ' linha(s) copiada(s) (Banco = “' + bankName + '”). ' +
+      'Abra a planilha, clique na primeira célula vazia da coluna A da aba Perguntas ' +
+      'e cole com Ctrl+V. Na próxima sincronização, as questões entram no jogo.');
+  } else {
+    setReviewSheetStatus(
+      'Não consegui copiar automaticamente neste navegador. Use “Baixar aprovadas (.xlsx)” ' +
+      'e importe/cole a partir do arquivo.', 'error');
+  }
+}
+
+function downloadApprovedXlsx() {
+  const questions = approvedQuestionsOrWarn(1);
+  if (!questions) return;
+  try {
+    const connection = getDefaultConnection(loadConnections());
+    const bankName = reviewSheetBankName(reviewDraft, connection);
+    const rows = approvedSheetRows(reviewDraft, questions, bankName);
+    const bytes = buildBankWorkbookBytesLocal(rows, {
+      helpRows: [
+        ['Questões aprovadas na mediação', ''],
+        ['O que é este arquivo', 'São as ' + questions.length + ' questões aprovadas pelo professor na revisão da lição “' +
+          (lessonTitle(reviewDraft.topic, reviewDraft.content) || 'gerada com IA') +
+          '”, já nas colunas do modelo (aba Perguntas).'],
+        ['Levar para a planilha vigente', 'Abra este arquivo e a sua planilha do Google Sheets: copie as linhas da aba Perguntas (sem o cabeçalho) e cole na primeira linha vazia da aba Perguntas da planilha. Ou, no jogo, use “Copiar linhas para a planilha”, que faz o mesmo sem arquivo.'],
+        ['Coluna Banco', 'As linhas usam Banco = “' + bankName + '”. Se quiser outro banco na planilha, troque o nome nessa coluna antes de colar.'],
+        ['Atenção', 'Quem tiver este arquivo consegue ver as perguntas e as respostas. Não coloque dados pessoais de alunos na planilha.']
+      ]
+    });
+    const blob = new Blob([bytes], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+    const fileName = 'perguntas-aprovadas-' +
+      slugify(lessonTitle(reviewDraft.topic, reviewDraft.content) || 'ia') + '.xlsx';
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    setReviewSheetStatus(
+      'Arquivo ' + fileName + ' baixado com as ' + questions.length +
+      ' questões aprovadas, já nas colunas do modelo. Cole as linhas na aba Perguntas ' +
+      'da sua planilha (primeira linha vazia) ou importe o arquivo.');
+  } catch (e) {
+    setReviewSheetStatus(
+      'Não consegui gerar o .xlsx neste navegador. Use “Copiar linhas para a planilha”.',
+      'error');
+  }
+}
+
+function mergeApprovedIntoLocalBank() {
+  const questions = approvedQuestionsOrWarn(1);
+  if (!questions) return;
+  const bankId = els.reviewMergeSelect.value;
+  if (!bankId) {
+    setReviewSheetStatus(
+      'Não há banco local editável para receber as aprovadas. Envie uma planilha do ' +
+      'aparelho na tela inicial ou use copiar linhas/baixar .xlsx para a planilha.',
+      'error');
+    return;
+  }
+  if (sheetSync.anySyncing()) {
+    setReviewSheetStatus('Aguarde a sincronização terminar para mesclar bancos.', 'error');
+    return;
+  }
+  const banks = loadImportedBanks();
+  const target = banks.find((bank) => bank.id === bankId);
+  if (!target) {
+    setReviewSheetStatus('Esse banco não existe mais neste aparelho. Recarregue a revisão.', 'error');
+    renderReviewSheetPanel();
+    refreshReviewChrome();
+    return;
+  }
+  const merged = mergeQuestionsIntoBank(target, questions, MAX_QUESTIONS_PER_BANK);
+  if (!merged.added) {
+    setReviewSheetStatus(
+      'Nada novo entrou no banco “' + target.name + '”: ' +
+      (merged.duplicates
+        ? merged.duplicates + ' questão(ões) já estavam nele (mesmo enunciado).'
+        : 'o banco já está no limite de ' + MAX_QUESTIONS_PER_BANK + ' perguntas.'),
+      'error');
+    return;
+  }
+  const result = saveImportedBanks(
+    banks.map((bank) => (bank.id === bankId ? merged.bank : bank)));
+  if (!result.ok) {
+    setReviewSheetStatus(result.error, 'error');
+    return;
+  }
+  renderBanks();
+  renderReviewSheetPanel();
+  refreshReviewChrome();
+  setReviewSheetStatus(
+    merged.added + ' questão(ões) aprovada(s) adicionada(s) ao banco local “' +
+    target.name + '”' +
+    (merged.duplicates ? ' · ' + merged.duplicates + ' duplicada(s) ignorada(s)' : '') +
+    (merged.limitSkipped
+      ? ' · ' + merged.limitSkipped + ' fora do limite de ' + MAX_QUESTIONS_PER_BANK
+      : '') +
+    '. Isso muda só a cópia deste aparelho; para a planilha do Google, cole as linhas nela.');
 }
 
 function startDemo() {
@@ -4369,6 +5235,35 @@ els.muteBtn.addEventListener('click', () => {
   updateMuteBtn();
 });
 
+els.reviewApproveAllBtn.addEventListener('click', () => {
+  if (!reviewDraft) return;
+  const result = approveAllReviewItems(reviewDraft.items);
+  reviewDraft.items = result.items;
+  persistReviewDraft();
+  renderMediationReview();
+  if (result.invalidIndices.length) {
+    setReviewStatus(
+      result.approvedCount + ' questões aprovadas. ' + result.invalidIndices.length +
+      ' ficaram de fora por problema de preenchimento (questão ' +
+      result.invalidIndices.map((i) => i + 1).join(', ') +
+      ') — corrija e aprove, ou exclua.', 'error');
+    const firstInvalid = els.reviewMediationList.querySelector(
+      '[data-review-index="' + result.invalidIndices[0] + '"]');
+    if (firstInvalid) firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } else {
+    setReviewStatus('Todas as ' + result.approvedCount +
+      ' questões foram aprovadas. Agora é aprovar e iniciar, salvar sem jogar ' +
+      'ou levar as aprovadas para a planilha.');
+  }
+});
+els.reviewStartBtn.addEventListener('click', startApprovedGame);
+els.reviewSaveBtn.addEventListener('click', saveApprovedWithoutPlaying);
+els.reviewDiscardBtn.addEventListener('click', discardReview);
+els.reviewCopyTsvBtn.addEventListener('click', copyApprovedTsv);
+els.reviewDownloadXlsxBtn.addEventListener('click', downloadApprovedXlsx);
+els.reviewMergeBtn.addEventListener('click', mergeApprovedIntoLocalBank);
+els.reviewMergeSelect.addEventListener('change', refreshReviewChrome);
+
 restoreSetupDraft();
 setupDraftPersistence();
 renderIdeas();
@@ -4381,3 +5276,10 @@ checkAiConfig();
 setTimeout(() => {
   if (navigator.onLine) sheetSync.syncAllAuto('open');
 }, 1200);
+
+/* Revisão interrompida (recarregou, fechou a aba, acabou a bateria):
+   reabre a mediação de onde parou, sem gerar de novo nem gastar cota. */
+const restoredReviewDraft = loadReviewDraft();
+if (restoredReviewDraft) {
+  openReview(restoredReviewDraft, { restored: true });
+}

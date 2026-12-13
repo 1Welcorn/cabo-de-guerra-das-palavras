@@ -7,7 +7,26 @@ Não precisa instalar nada para os alunos: é só abrir o link público do deplo
 ## Como jogar
 
 1. Na tela inicial, o professor escreve o **tema da atividade** e o **conteúdo principal** (veja a diferença logo abaixo), escolhe turma/faixa etária, dificuldade, número de perguntas, tempo por rodada e os nomes dos times. As ideias rápidas preenchem o tema sem apagar o conteúdo.
-2. Ao clicar em **“Gerar partida com IA”**, o servidor busca fontes sobre o tema e o conteúdo (se houver chave de busca configurada — veja abaixo) e gera as perguntas no nível da turma.
+2. Ao clicar em **“Gerar partida com IA”**, o servidor busca fontes sobre o tema e o conteúdo (se houver chave de busca configurada — veja abaixo) e gera as perguntas no nível da turma. **A partida não começa sozinha:** abre a tela de **mediação do professor** (veja logo abaixo).
+3. Na mediação, aprove as questões boas e clique em **“Aprovar e iniciar o jogo”** — só então a partida começa, com exatamente as questões aprovadas/editadas, na ordem revisada.
+
+### Mediação do professor (revisar antes de jogar)
+
+Depois de gerar, o jogo mostra **todas as questões na ordem progressiva**, com enunciado, alternativas (a correta marcada), explicação e o tipo de prática de cada uma. A partida ainda não começou — os alunos não veem nada. O professor pode:
+
+- **Editar** enunciado, textos das alternativas e explicação; **trocar qual alternativa é a correta**; adicionar/remover alternativa (2 a 4); **excluir** uma questão (com restaurar).
+- **Aprovar questão a questão** ou **“Aprovar todas as válidas”**. Aprovar exige enunciado preenchido, alternativas preenchidas e distintas e correta marcada; editar uma questão já aprovada desaprova ela até aprovar de novo. É preciso **pelo menos 4 aprovadas** para jogar/salvar — questões não aprovadas ou excluídas ficam de fora.
+- **“Aprovar e iniciar o jogo”** começa a partida com as aprovadas; **“Salvar aprovadas sem jogar”** guarda no banco offline para depois; **“Descartar e voltar”** apaga a revisão (com confirmação). As aprovadas salvas aparecem no banco offline com origem “Gerado com IA”, na ordem revisada, para rejogar sem chamar a IA.
+- A revisão em andamento fica **guardada neste aparelho**: recarregar a página ou fechar a aba reabre a mediação de onde parou, sem gerar de novo nem gastar cota.
+
+**Levar as aprovadas para a planilha vigente:** na própria tela de mediação, o painel “Levar as aprovadas para a planilha vigente” oferece:
+
+- **“Copiar linhas para a planilha”** — copia as questões aprovadas como linhas nas colunas do modelo (Banco/Tema/Turma/Dificuldade/Pergunta/Tipo/Alternativas/Resposta/Explicação) para **colar na primeira linha vazia da aba Perguntas** da sua planilha (Ctrl+V). Se houver planilha padrão conectada, a coluna Banco já usa o nome do banco dela, para as linhas entrarem no banco vigente; na próxima sincronização automática, elas voltam para o jogo como parte desse banco.
+- **“Baixar aprovadas (.xlsx)”** — o mesmo conteúdo em planilha formatada, para importar ou colar a partir do arquivo.
+- **“Abrir planilha padrão”** (quando há planilha conectada) para colar sem caçar o link.
+- **“Adicionar ao banco atual”** — mescla as aprovadas num banco local editável deste aparelho (arquivo enviado ou planilha não conectada), sem duplicar enunciados idênticos e respeitando o limite de 200 perguntas por banco. Isso muda só a cópia local.
+
+**Limite honesto de escrita no Google Sheets:** o jogo lê a planilha pelo link compartilhado (“qualquer pessoa com o link”, Leitor), **sem login no Google** — por isso ele **não escreve direto** na planilha. Escrever direto exigiria o professor autorizar o acesso à conta Google (OAuth) num projeto Google Cloud próprio; o caminho entregue é colar as linhas copiadas (um Ctrl+V), sem pedir senha de ninguém.
 
 ### Tema x conteúdo principal
 
@@ -59,7 +78,7 @@ A aprendizagem é planejada para acontecer **em toda a questão**: enunciados, m
 
 **Controle de qualidade antes da partida:** cada questão gerada recebe uma categoria pedagógica interna, e o servidor confere o conjunto: quantidade entregue, perguntas repetidas ou quase idênticas, alternativas duplicadas/problemáticas, explicações ausentes ou fracas, posição previsível da resposta certa e diversidade metodológica perto do alvo (compreensão presente, verificação explícita sem dominar). Se houver problema objetivo importante, o servidor pede **uma única rodada de reparo** ao mesmo provedor, enviando as perguntas e os problemas detectados; o conjunto reparado só substitui o original se melhorar, e se o reparo falhar a partida original válida é entregue. Isso significa custo potencial de uma segunda chamada ao modelo apenas quando a primeira versão reprova — partidas bem geradas custam uma chamada só. Na revisão final, o professor vê discretamente o “tipo de prática” de cada pergunta gerada por IA; durante a partida, nada disso aparece para os estudantes.
 
-**Limitações honestas:** esse controle é estrutural/pedagógico, somado à autorrevisão pedida ao modelo no prompt — não é uma verificação factual perfeita. Correção conceitual, factual e linguística continua podendo escapar, por isso vale o professor acompanhar a revisão final (e pular/encerrar se algo sair estranho). Com chave de busca configurada, as fontes exibidas são as reais da busca; sem ela, nenhuma fonte é inventada. Partidas salvas antigas e bancos de planilha/upload, que não têm categoria pedagógica, continuam abrindo e jogando normalmente.
+**Limitações honestas:** esse controle é estrutural/pedagógico, somado à autorrevisão pedida ao modelo no prompt — não é uma verificação factual perfeita. Correção conceitual, factual e linguística continua podendo escapar, por isso a **mediação do professor** antes da partida é o momento de conferir cada questão (editar, excluir ou desaprovar o que escapar) — e, durante o jogo, pular/encerrar se algo sair estranho. Com chave de busca configurada, as fontes exibidas são as reais da busca; sem ela, nenhuma fonte é inventada. Partidas salvas antigas e bancos de planilha/upload, que não têm categoria pedagógica, continuam abrindo e jogando normalmente.
 
 3. Divida a turma em dois times, em filas dos dois lados da lousa. Um aluno de cada time vem à frente por rodada.
 4. A **mesma pergunta** aparece dos dois lados, com as alternativas **embaralhadas em ordem diferente** para ninguém só copiar o colega.
@@ -71,7 +90,7 @@ A aprendizagem é planejada para acontecer **em toda a questão**: enunciados, m
    - **explicação curta** depois de cada rodada — o professor lê com a turma e clica em “Próxima rodada” quando quiser.
 7. Durante a partida, a tela do jogo ocupa a altura toda (o cabeçalho do app sai de cena) para a pergunta e as alternativas caberem na lousa sem rolagem. Controles do professor: **pausar/continuar** (botão ou tecla **Esc**; pausado, a pergunta fica escondida atrás de um desfoque forte), **pular pergunta**, **encerrar partida** e ligar/desligar o som (na tela inicial).
 8. No fim: troféu, confete, **revisão de todas as perguntas** com resposta certa e explicação (e as fontes consultadas, quando houver), **revanche com troca de lados** e botão para um novo tema.
-9. As partidas geradas ficam **salvas no navegador** (`localStorage`) e aparecem no **banco de perguntas (offline)**, para rejogar sem chamar a IA de novo — útil para outra turma com o mesmo tema/conteúdo, inclusive sem internet.
+9. As questões **aprovadas na mediação** ficam **salvas no navegador** (`localStorage`) e aparecem no **banco de perguntas (offline)**, para rejogar sem chamar a IA de novo — útil para outra turma com o mesmo tema/conteúdo, inclusive sem internet.
 
 > **Sem chave de IA ainda?** O jogo avisa no cartão da IA que ela ainda não está configurada neste site. Se mesmo assim clicar em **“Gerar partida com IA”**, aparece uma caixa destacada explicando que a lição não foi criada porque falta a chave na Vercel (não é erro do tema/conteúdo nem da internet), com o passo a passo para o dono do site e botões para jogar a **demonstração** (perguntas prontas de animais em inglês, **não** geradas por IA) ou usar um **banco offline**. O tema, o conteúdo e as escolhas digitados ficam **guardados neste aparelho** (rascunho no navegador): erro, recarregamento ou atualização do app não apagam o formulário.
 
