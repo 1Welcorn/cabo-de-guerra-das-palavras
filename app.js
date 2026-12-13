@@ -252,6 +252,7 @@ function shuffledIndices(n, avoidOrder) {
 }
 
 function showScreen(name) {
+  document.body.dataset.screen = name;
   els.setupScreen.hidden = name !== 'setup';
   els.gameScreen.hidden = name !== 'game';
   els.endScreen.hidden = name !== 'end';
@@ -3023,6 +3024,7 @@ function resetMatch() {
   state.endedEarly = false;
   state.results = state.questions.map(() => null);
   els.pauseOverlay.hidden = true;
+  els.gameScreen.classList.remove('is-paused');
   els.pauseBtn.textContent = 'Pausar';
   updateScoreboard();
   updateRope();
@@ -3096,7 +3098,9 @@ function renderPanel(side, q, order) {
 function updateTimer() {
   const pct = Math.max(0, Math.min(100, (state.timeLeft / state.timePerRound) * 100));
   els.timerBar.style.width = pct + '%';
-  els.timerBar.classList.toggle('low', state.timeLeft <= 5 && !state.roundOver);
+  const lowTime = state.timeLeft <= 5 && !state.roundOver;
+  els.timerBar.classList.toggle('low', lowTime);
+  els.timerLabel.classList.toggle('low', lowTime);
   els.timerLabel.textContent = Math.ceil(Math.max(0, state.timeLeft)) + 's';
 }
 
@@ -3215,13 +3219,23 @@ function stopTimers() {
 /* ---------------- controles do professor ---------------- */
 
 function togglePause(force) {
+  const wasPaused = state.paused;
   state.paused = typeof force === 'boolean' ? force : !state.paused;
   els.pauseOverlay.hidden = !state.paused;
+  els.gameScreen.classList.toggle('is-paused', state.paused);
   els.pauseBtn.textContent = state.paused ? 'Continuar' : 'Pausar';
+  if (state.paused) {
+    els.resumeBtn.focus({ preventScroll: true });
+  } else if (wasPaused && !els.gameScreen.hidden) {
+    els.pauseBtn.focus({ preventScroll: true });
+  }
 }
 
 els.pauseBtn.addEventListener('click', () => togglePause());
 els.resumeBtn.addEventListener('click', () => togglePause(false));
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !els.gameScreen.hidden) togglePause();
+});
 els.skipBtn.addEventListener('click', () => {
   if (!state.roundOver && !state.paused) finishRound(null, 'skip');
 });

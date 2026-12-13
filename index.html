@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-screen="setup">
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"><span class="brand-blue"></span><span class="brand-rope"></span><span class="brand-red"></span></span>
@@ -331,6 +331,7 @@
           <div class="lock-overlay" data-lock hidden>
             <span>Travado!</span>
             <strong data-lock-count>3</strong>
+            <small>o outro time continua</small>
           </div>
         </article>
 
@@ -341,13 +342,17 @@
           <div class="lock-overlay" data-lock hidden>
             <span>Travado!</span>
             <strong data-lock-count>3</strong>
+            <small>o outro time continua</small>
           </div>
         </article>
       </div>
 
-      <div id="pauseOverlay" class="pause-overlay" hidden>
-        <p>Jogo pausado</p>
-        <button id="resumeBtn" class="primary-btn" type="button">Continuar</button>
+      <div id="pauseOverlay" class="pause-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="pause-card">
+          <p id="pauseTitle">Jogo pausado</p>
+          <span class="pause-hint">A pergunta fica escondida enquanto o jogo estiver pausado.</span>
+          <button id="resumeBtn" class="primary-btn" type="button">Continuar</button>
+        </div>
       </div>
     </section>
 

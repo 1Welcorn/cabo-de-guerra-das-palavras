@@ -16,7 +16,7 @@ Não precisa instalar nada para os alunos: é só abrir o link público do deplo
    - **Sequência de 3 acertos** do mesmo time dá uma puxada extra;
    - mistura de **múltipla escolha** e **verdadeiro ou falso**;
    - **explicação curta** depois de cada rodada — o professor lê com a turma e clica em “Próxima rodada” quando quiser.
-7. Controles do professor durante a partida: **pausar/continuar**, **pular pergunta**, **encerrar partida** e ligar/desligar o som.
+7. Durante a partida, a tela do jogo ocupa a altura toda (o cabeçalho do app sai de cena) para a pergunta e as alternativas caberem na lousa sem rolagem. Controles do professor: **pausar/continuar** (botão ou tecla **Esc**; pausado, a pergunta fica escondida atrás de um desfoque forte), **pular pergunta**, **encerrar partida** e ligar/desligar o som (na tela inicial).
 8. No fim: troféu, confete, **revisão de todas as perguntas** com resposta certa e explicação (e as fontes consultadas, quando houver), **revanche com troca de lados** e botão para um novo tema.
 9. As partidas geradas ficam **salvas no navegador** (`localStorage`) e aparecem no **banco de perguntas (offline)**, para rejogar sem chamar a IA de novo — útil para outra turma com o mesmo tema, inclusive sem internet.
 
