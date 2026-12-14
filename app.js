@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v30-dificuldade-mesclavel-1';
+const CABO_ASSET_VERSION = 'v31-pacotes-personagens-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -265,6 +265,11 @@ const CONNECTIONS_KEY = 'caboDeGuerra.planilhasConectadas.v1';
 const MUTE_KEY = 'caboDeGuerra.mudo.v1';
 const DRAFT_KEY = 'caboDeGuerra.rascunhoPartida.v1';
 const REVIEW_KEY = 'caboDeGuerra.revisaoIa.v1';
+/* Imagens personalizadas dos personagens: SOMENTE neste
+   aparelho, na chave do perfil. Nunca vão para servidor,
+   repositório ou planilha — e ficam fora da fotografia de
+   sincronização futura (serializeProfileData). */
+const CUSTOM_IMAGES_KEY = 'caboDeGuerra.imagensPersonalizadas.v1';
 const MAX_IMPORTED_BANKS = 40;
 const MAX_CONNECTIONS = 20;
 const MAX_QUESTIONS_PER_BANK = 200;
@@ -295,7 +300,7 @@ const LOCK_MS = 3000;
 
 const PROFILES_KEY = 'caboDeGuerra.perfis.v1';
 const ACTIVE_PROFILE_KEY = 'caboDeGuerra.perfilAtivo.v1';
-const PROFILE_DATA_KEYS = [SAVED_KEY, BANKS_KEY, CONNECTIONS_KEY, MUTE_KEY, DRAFT_KEY, REVIEW_KEY];
+const PROFILE_DATA_KEYS = [SAVED_KEY, BANKS_KEY, CONNECTIONS_KEY, MUTE_KEY, DRAFT_KEY, REVIEW_KEY, CUSTOM_IMAGES_KEY];
 const PROFILE_COLORS = ['#2f7bff', '#f04438', '#f5b301', '#37b24d', '#9b5de5', '#00b4d8', '#f15bb5', '#ff8c42'];
 const MAX_PROFILES = 12;
 
@@ -399,6 +404,9 @@ function deleteProfileData(storage, profileId, baseKeys) {
 function serializeProfileData(storage, profile, baseKeys) {
   const data = {};
   (baseKeys || []).forEach((baseKey) => {
+    /* Imagens personalizadas moram só neste aparelho: fora da
+       fotografia, para nunca subirem numa sincronização futura. */
+    if (baseKey === 'caboDeGuerra.imagensPersonalizadas.v1') return;
     let raw = null;
     try { raw = storage.getItem(profileDataKey(baseKey, profile.id)); } catch (e) { raw = null; }
     if (raw == null) { data[baseKey] = null; return; }
@@ -507,6 +515,61 @@ function profileStorageRemove(baseKey) {
   catch (e) { /* ignora */ }
 }
 
+
+
+/* ============================================================
+   Pacotes temáticos de personagens (v31)
+   A lista vive num lugar só: para criar um pacote novo, some
+   uma entrada aqui, os acessórios .acc-<tema> nos bonecos do
+   index.html e as regras de exibição no styles.css — o resto
+   (seletor, rascunho, perfil, partida, revanche) acompanha.
+   Tudo original, sem personagem famoso/protegido. O futuro
+   protótipo 3D troca a renderização da arena sem mexer nesta
+   lista nem na escolha salva do professor.
+   Funções puras para teste isolado.
+   ============================================================ */
+
+/* __CHARACTER_PACK_PURE_START__ */
+
+const CHARACTER_PACKS = [
+  { id: 'classico', label: 'Clássico', blue: 'bonecos clássicos', red: 'bonecos clássicos' },
+  { id: 'piratas', label: 'Piratas × Ninjas', blue: 'piratas', red: 'ninjas' },
+  { id: 'robos', label: 'Robôs × Dinossauros', blue: 'robôs', red: 'dinossauros' },
+  { id: 'astronautas', label: 'Astronautas × Alienígenas', blue: 'astronautas', red: 'alienígenas' },
+  { id: 'animais', label: 'Animais', blue: 'gatos', red: 'cachorros' },
+  { id: 'personalizados', label: 'Personalizados (minhas imagens)', blue: 'sua imagem azul', red: 'sua imagem vermelha' }
+];
+
+function normalizeCharacterPack(value) {
+  return CHARACTER_PACKS.some((pack) => pack.id === value) ? value : 'classico';
+}
+
+function characterPackInfo(value) {
+  const id = normalizeCharacterPack(value);
+  return CHARACTER_PACKS.find((pack) => pack.id === id);
+}
+
+/* Retorno imediato da escolha: quem é quem em cada lado. */
+function characterPackHint(value, custom) {
+  const pack = characterPackInfo(value);
+  if (pack.id === 'classico') {
+    return 'Personagens clássicos: os bonecos de sempre dos dois lados. Fica salvo no seu perfil.';
+  }
+  if (pack.id === 'personalizados') {
+    const hasBlue = Boolean(custom && custom.blue);
+    const hasRed = Boolean(custom && custom.red);
+    if (hasBlue && hasRed) {
+      return 'Personagens personalizados: sua imagem azul × sua imagem vermelha, só neste aparelho. Fica salvo no seu perfil.';
+    }
+    const missing = !hasBlue && !hasRed ? 'dos dois times'
+      : (!hasBlue ? 'do time azul' : 'do time vermelho');
+    return 'Falta enviar a imagem ' + missing + ' abaixo — até lá, esse lado joga com os bonecos clássicos. Fica salvo no seu perfil.';
+  }
+  return 'Personagens: azul de ' + pack.blue + ' × vermelho de ' + pack.red +
+    '. Os nomes dos times continuam os seus. Fica salvo no seu perfil.';
+}
+
+/* __CHARACTER_PACK_PURE_END__ */
 
 /* ============================================================
    Modos de pergunta da partida
@@ -622,6 +685,17 @@ const els = {
   questionModeHint: $('questionModeHint'),
   explanationOffInput: $('explanationOffInput'), explanationOnInput: $('explanationOnInput'),
   explanationHint: $('explanationHint'),
+  packClassicoInput: $('packClassicoInput'), packPiratasInput: $('packPiratasInput'),
+  packRobosInput: $('packRobosInput'), packAstronautasInput: $('packAstronautasInput'),
+  packAnimaisInput: $('packAnimaisInput'), packPersonalizadosInput: $('packPersonalizadosInput'),
+  packHint: $('packHint'), customPackPanel: $('customPackPanel'),
+  customPackStatus: $('customPackStatus'),
+  customBlueDrop: $('customBlueDrop'), customBluePreview: $('customBluePreview'),
+  customBlueEmpty: $('customBlueEmpty'), customBlueBtn: $('customBlueBtn'),
+  customBlueRemoveBtn: $('customBlueRemoveBtn'), customBlueFile: $('customBlueFile'),
+  customRedDrop: $('customRedDrop'), customRedPreview: $('customRedPreview'),
+  customRedEmpty: $('customRedEmpty'), customRedBtn: $('customRedBtn'),
+  customRedRemoveBtn: $('customRedRemoveBtn'), customRedFile: $('customRedFile'),
   generateBtn: $('generateBtn'), generateBtnText: $('generateBtnText'),
   setupStatus: $('setupStatus'), demoOffer: $('demoOffer'), demoOfferText: $('demoOfferText'), demoBtn: $('demoBtn'),
   aiConfigNotice: $('aiConfigNotice'), aiAlertTitle: $('aiAlertTitle'), aiAlertSteps: $('aiAlertSteps'),
@@ -678,7 +752,8 @@ const els = {
 const state = {
   topic: '', content: '', grade: '', difficulty: 'media', difficulties: ['media'],
   demo: false, sourceLabel: '', bankNotice: '',
-  questions: [], sources: [], questionMode: 'diferentes', explanationBetweenRounds: false, rounds: [],
+  questions: [], sources: [], questionMode: 'diferentes', explanationBetweenRounds: false,
+  characterPack: 'classico', rounds: [],
   teamNames: { blue: 'Time Azul', red: 'Time Vermelho' },
   timePerRound: 30,
   index: 0,
@@ -1128,7 +1203,10 @@ function sanitizeSetupDraft(raw, options) {
     questionMode: draft.questionMode === 'mesma' || draft.questionMode === 'diferentes'
       ? draft.questionMode : null,
     explanationBetweenRounds: typeof draft.explanationBetweenRounds === 'boolean'
-      ? draft.explanationBetweenRounds : null
+      ? draft.explanationBetweenRounds : null,
+    /* Rascunho antigo (sem pacote) abre no Clássico. */
+    characterPack: CHARACTER_PACKS.some((pack) => pack.id === draft.characterPack)
+      ? draft.characterPack : null
   };
 }
 
@@ -4280,7 +4358,8 @@ function readSetup() {
     blueName: names.blueName,
     redName: names.redName,
     questionMode: els.modeSameInput && els.modeSameInput.checked ? 'mesma' : 'diferentes',
-    explanationBetweenRounds: Boolean(els.explanationOnInput && els.explanationOnInput.checked)
+    explanationBetweenRounds: Boolean(els.explanationOnInput && els.explanationOnInput.checked),
+    characterPack: selectedCharacterPack()
   };
 }
 
@@ -4307,6 +4386,243 @@ function updateExplanationHint() {
     : 'Explicação desligada: a partida avança sozinha após o acerto. As explicações continuam na mediação e na revisão final. Fica salvo no seu perfil.';
 }
 
+
+/* ---------------- pacotes temáticos de personagens ----------------
+   A escolha vale para IA mediada, banco offline, demonstração e
+   revanche (a arena guarda o pacote em data-pack; revanche só
+   reinicia a partida). Nomes dos times nunca são sobrescritos.
+   Personalizados: imagem do professor por time, guardada SOMENTE
+   neste aparelho, na chave do perfil (CUSTOM_IMAGES_KEY), já
+   redimensionada/comprimida no navegador. Nada é enviado para
+   servidor, repositório ou planilha — o único destino da imagem
+   é o localStorage deste perfil e os <image> da arena. */
+
+function packInputs() {
+  return [els.packClassicoInput, els.packPiratasInput, els.packRobosInput,
+    els.packAstronautasInput, els.packAnimaisInput,
+    els.packPersonalizadosInput].filter(Boolean);
+}
+
+function selectedCharacterPack() {
+  const checked = packInputs().find((input) => input.checked);
+  return normalizeCharacterPack(checked && checked.value);
+}
+
+function setCharacterPack(id) {
+  const pack = normalizeCharacterPack(id);
+  packInputs().forEach((input) => { input.checked = input.value === pack; });
+  applyCharacterPack(pack);
+}
+
+let customImages = { blue: null, red: null };
+
+function loadCustomImages() {
+  customImages = { blue: null, red: null };
+  try {
+    const raw = profileStorageGet(CUSTOM_IMAGES_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && typeof parsed === 'object') {
+      ['blue', 'red'].forEach((side) => {
+        const value = parsed[side];
+        if (typeof value === 'string' && value.startsWith('data:image/')) {
+          customImages[side] = value;
+        }
+      });
+    }
+  } catch (e) { customImages = { blue: null, red: null }; }
+  applyCustomImagesToArena();
+}
+
+function saveCustomImages() {
+  profileStorageSet(CUSTOM_IMAGES_KEY, JSON.stringify(customImages));
+}
+
+/* A imagem vira a cabeça dos 3 bonecos do lado (disco + anel da
+   cor do time, corpo articulado e mãos na corda intactos).
+   Lado sem imagem continua clássico — partida nunca quebra. */
+function applyCustomImagesToArena() {
+  if (els.arena) {
+    els.arena.dataset.customBlue = customImages.blue ? 'sim' : 'nao';
+    els.arena.dataset.customRed = customImages.red ? 'sim' : 'nao';
+    [['blue', '.tug-team-blue'], ['red', '.tug-team-red']].forEach(([side, sel]) => {
+      els.arena.querySelectorAll(sel + ' .custom-avatar').forEach((img) => {
+        if (customImages[side]) img.setAttribute('href', customImages[side]);
+        else img.removeAttribute('href');
+      });
+    });
+  }
+  [['blue', els.customBluePreview, els.customBlueEmpty, els.customBlueRemoveBtn],
+   ['red', els.customRedPreview, els.customRedEmpty, els.customRedRemoveBtn]
+  ].forEach(([side, preview, empty, removeBtn]) => {
+    if (!preview) return;
+    if (customImages[side]) {
+      preview.src = customImages[side];
+      preview.hidden = false;
+      if (empty) empty.hidden = true;
+      if (removeBtn) removeBtn.hidden = false;
+    } else {
+      preview.removeAttribute('src');
+      preview.hidden = true;
+      if (empty) empty.hidden = false;
+      if (removeBtn) removeBtn.hidden = true;
+    }
+  });
+}
+
+function applyCharacterPack(id) {
+  const pack = normalizeCharacterPack(id);
+  if (els.arena) els.arena.dataset.pack = pack;
+  if (els.customPackPanel) els.customPackPanel.hidden = pack !== 'personalizados';
+  applyCustomImagesToArena();
+}
+
+function updatePackHint() {
+  if (!els.packHint) return;
+  els.packHint.textContent = characterPackHint(selectedCharacterPack(), customImages);
+}
+
+function setCustomPackStatus(message) {
+  if (els.customPackStatus) els.customPackStatus.textContent = message || '';
+}
+
+const CUSTOM_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const CUSTOM_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+const CUSTOM_IMAGE_MAX_PX = 512;
+const CUSTOM_IMAGE_MAX_CHARS = 650000;
+
+/* Redimensiona/comprime no navegador para caber no aparelho:
+   no máximo 512px, tentando formatos que preservam transparência
+   antes de cair para JPEG (fundo branco). */
+function shrinkCustomImage(source, width, height, sourceType) {
+  const formats = sourceType === 'image/jpeg'
+    ? ['image/jpeg']
+    : (sourceType === 'image/webp'
+      ? ['image/webp', 'image/png', 'image/jpeg']
+      : ['image/png', 'image/webp', 'image/jpeg']);
+  for (const maxPx of [CUSTOM_IMAGE_MAX_PX, 384, 256]) {
+    const scale = Math.min(1, maxPx / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext('2d');
+    for (const format of formats) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (format === 'image/jpeg') {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL(format, 0.85);
+      if (!dataUrl.startsWith('data:' + format)) continue; // navegador sem esse formato
+      if (dataUrl.length <= CUSTOM_IMAGE_MAX_CHARS) return dataUrl;
+    }
+  }
+  return null;
+}
+
+async function decodeCustomImage(file) {
+  if (window.createImageBitmap) {
+    try { return await createImageBitmap(file); } catch (e) { /* tenta pelo <img> */ }
+  }
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    img.src = url;
+  });
+}
+
+async function handleCustomImageFile(side, file) {
+  const sideLabel = side === 'blue' ? 'azul' : 'vermelha';
+  if (!file) return;
+  if (!CUSTOM_IMAGE_TYPES.includes(file.type)) {
+    setCustomPackStatus('Esse arquivo não serve: envie uma imagem PNG, JPG ou WebP para o time ' + sideLabel + '.');
+    return;
+  }
+  if (file.size > CUSTOM_IMAGE_MAX_BYTES) {
+    setCustomPackStatus('Imagem muito grande (máximo 10 MB). Envie uma versão menor para o time ' + sideLabel + '.');
+    return;
+  }
+  let source;
+  try {
+    source = await decodeCustomImage(file);
+  } catch (e) {
+    setCustomPackStatus('Não consegui ler essa imagem. Tente outro arquivo PNG, JPG ou WebP.');
+    return;
+  }
+  const width = source.naturalWidth || source.width;
+  const height = source.naturalHeight || source.height;
+  const dataUrl = width && height
+    ? shrinkCustomImage(source, width, height, file.type) : null;
+  if (source.close) source.close();
+  if (!dataUrl) {
+    setCustomPackStatus('Essa imagem não coube mesmo comprimida. Tente uma imagem menor ou mais simples.');
+    return;
+  }
+  const previous = customImages[side];
+  customImages[side] = dataUrl;
+  try {
+    saveCustomImages();
+  } catch (e) {
+    customImages[side] = previous;
+    setCustomPackStatus('Não coube neste aparelho (armazenamento cheio). Apague um banco antigo ou envie uma imagem menor.');
+    return;
+  }
+  applyCustomImagesToArena();
+  updatePackHint();
+  setCustomPackStatus('Imagem ' + sideLabel + ' guardada só neste aparelho, no seu perfil. Já vale para a próxima partida — e funciona offline.');
+}
+
+function removeCustomImage(side) {
+  customImages[side] = null;
+  try { saveCustomImages(); } catch (e) { /* remover não pode quebrar */ }
+  applyCustomImagesToArena();
+  if (!customImages.blue && !customImages.red) {
+    setCharacterPack('classico');
+    saveSetupDraft();
+    setCustomPackStatus('Imagens removidas: voltamos aos personagens clássicos.');
+  } else {
+    setCustomPackStatus('Imagem removida: esse lado volta aos bonecos clássicos até você enviar outra.');
+  }
+  updatePackHint();
+}
+
+function setupCustomPackUpload() {
+  [['blue', els.customBlueDrop, els.customBlueBtn, els.customBlueRemoveBtn, els.customBlueFile],
+   ['red', els.customRedDrop, els.customRedBtn, els.customRedRemoveBtn, els.customRedFile]
+  ].forEach(([side, drop, btn, removeBtn, fileInput]) => {
+    if (!drop || !fileInput) return;
+    const openPicker = () => fileInput.click();
+    drop.addEventListener('click', openPicker);
+    drop.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openPicker();
+      }
+    });
+    if (btn) btn.addEventListener('click', openPicker);
+    if (removeBtn) removeBtn.addEventListener('click', () => removeCustomImage(side));
+    fileInput.addEventListener('change', () => {
+      handleCustomImageFile(side, fileInput.files && fileInput.files[0]);
+      fileInput.value = '';
+    });
+    ['dragenter', 'dragover'].forEach((name) => drop.addEventListener(name, (event) => {
+      event.preventDefault();
+      drop.classList.add('is-dragover');
+    }));
+    ['dragleave', 'drop'].forEach((name) => drop.addEventListener(name, (event) => {
+      event.preventDefault();
+      drop.classList.remove('is-dragover');
+    }));
+    drop.addEventListener('drop', (event) => {
+      const file = event.dataTransfer && event.dataTransfer.files &&
+        event.dataTransfer.files[0];
+      handleCustomImageFile(side, file);
+    });
+  });
+}
+
 /* ---------------- rascunho da configuração ----------------
    O tema, o conteúdo e as escolhas ficam guardados neste aparelho ao digitar,
    para erro de geração, recarregamento ou atualização do app nunca
@@ -4329,7 +4645,8 @@ function saveSetupDraft() {
       blueName: els.blueNameInput.value,
       redName: els.redNameInput.value,
       questionMode: readSetup().questionMode,
-      explanationBetweenRounds: readSetup().explanationBetweenRounds
+      explanationBetweenRounds: readSetup().explanationBetweenRounds,
+      characterPack: readSetup().characterPack
     }));
   } catch (e) { /* armazenamento cheio/bloqueado: o jogo continua */ }
 }
@@ -4363,9 +4680,11 @@ function restoreSetupDraft() {
     els.explanationOnInput.checked = draft.explanationBetweenRounds;
     els.explanationOffInput.checked = !draft.explanationBetweenRounds;
   }
+  if (draft.characterPack) setCharacterPack(draft.characterPack);
   updateQuestionModeHint();
   updateExplanationHint();
   updateDifficultyHint();
+  updatePackHint();
   /* Rascunho de versão antiga pode ter os nomes padrão invertidos
      (revanche antiga trocava e o pagehide salvava): desfaz aqui. */
   if (isDefaultTeamPair(els.blueNameInput.value, els.redNameInput.value)) {
@@ -4403,9 +4722,18 @@ function setupDraftPersistence() {
       saveSetupDraft();
     });
   });
+  packInputs().forEach((input) => {
+    input.addEventListener('change', () => {
+      applyCharacterPack(selectedCharacterPack());
+      updatePackHint();
+      saveSetupDraft();
+    });
+  });
+  setupCustomPackUpload();
   updateQuestionModeHint();
   updateExplanationHint();
   updateDifficultyHint();
+  updatePackHint();
   window.addEventListener('pagehide', saveSetupDraft);
 }
 
@@ -5418,6 +5746,8 @@ function startGame(game) {
   state.questionMode = normalizeQuestionMode(game.questionMode || cfg.questionMode);
   state.explanationBetweenRounds = typeof game.explanationBetweenRounds === 'boolean'
     ? game.explanationBetweenRounds : cfg.explanationBetweenRounds;
+  state.characterPack = normalizeCharacterPack(game.characterPack || cfg.characterPack);
+  applyCharacterPack(state.characterPack);
   state.rounds = buildQuestionRounds(state.questions, state.questionMode);
   state.sources = game.sources || [];
   state.teamNames = isDefaultTeamPair(cfg.blueName, cfg.redName)
@@ -5459,6 +5789,8 @@ function updateScoreboard() {
     state.questionMode === 'mesma'
       ? 'Mesma pergunta para os dois times'
       : 'Perguntas diferentes por time',
+    state.characterPack !== 'classico'
+      ? 'Personagens: ' + characterPackInfo(state.characterPack).label : '',
     state.sourceLabel,
     state.demo && !state.sourceLabel ? 'Modo demonstração (perguntas prontas, sem IA)' : '',
     state.bankNotice
@@ -6686,7 +7018,12 @@ function resetSetupFields() {
   els.redNameInput.value = 'Time Vermelho';
   if (els.modeDifferentInput) els.modeDifferentInput.checked = true;
   if (els.modeSameInput) els.modeSameInput.checked = false;
+  if (els.explanationOffInput) els.explanationOffInput.checked = true;
+  if (els.explanationOnInput) els.explanationOnInput.checked = false;
+  setCharacterPack('classico');
   updateQuestionModeHint();
+  updateExplanationHint();
+  updatePackHint();
 }
 
 /* Entra na experiência do perfil ativo: som, rascunho, bancos,
@@ -6695,7 +7032,10 @@ function enterProfileExperience() {
   try { muted = profileStorageGet(MUTE_KEY) === '1'; } catch (e) { muted = false; }
   updateMuteBtn();
   resetSetupFields();
+  loadCustomImages();
   restoreSetupDraft();
+  applyCharacterPack(selectedCharacterPack());
+  updatePackHint();
   connectionsCache = null;
   loadConnections();
   updateConnection();

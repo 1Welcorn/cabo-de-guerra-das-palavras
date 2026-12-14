@@ -1265,7 +1265,7 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
   /* marcador lido pela autocorreção do index.html: precisa ser
      igual à versão (?v=) dos assets e ao CACHE_VERSION do sw.js */
-  --cabo-asset-version: v30-dificuldade-mesclavel-1;
+  --cabo-asset-version: v31-pacotes-personagens-1;
 }
 
 body {
@@ -2875,3 +2875,181 @@ button.quick-nav-chip { font: inherit; cursor: pointer; }
 .review-level-select:focus-visible {
   outline: 3px solid var(--gold); outline-offset: 2px;
 }
+
+/* ============================================================
+   v31 — pacotes temáticos de personagens + personalizados
+   Os acessórios (.pack-acc) já vivem nos bonecos do index.html,
+   escondidos; a arena mostra só os do pacote escolhido
+   (data-pack). Clássico = nenhum acessório, boneco idêntico.
+   Uniforme azul/vermelho continua identificando o lado.
+   Só transform/opacity nas animações novas; pausa e
+   prefers-reduced-motion já congelam/desligam a arena inteira.
+   ============================================================ */
+#gameScreen .pack-acc { display: none; }
+#gameScreen .arena[data-pack="piratas"] .acc-pirata,
+#gameScreen .arena[data-pack="piratas"] .acc-ninja,
+#gameScreen .arena[data-pack="robos"] .acc-robo,
+#gameScreen .arena[data-pack="robos"] .acc-dino,
+#gameScreen .arena[data-pack="astronautas"] .acc-astronauta,
+#gameScreen .arena[data-pack="astronautas"] .acc-alien,
+#gameScreen .arena[data-pack="animais"] .acc-gato,
+#gameScreen .arena[data-pack="animais"] .acc-cachorro { display: block; }
+
+/* cabelo some onde o tema manda (capacete, antena, orelhas...) */
+#gameScreen .arena[data-pack="piratas"] .tug-team-blue .hair,
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .hair,
+#gameScreen .arena[data-pack="robos"] .tug-team-red .hair,
+#gameScreen .arena[data-pack="astronautas"] .hair,
+#gameScreen .arena[data-pack="animais"] .hair { display: none; }
+
+/* vida dos acessórios: brilho, rabo abanando, flutuação, lenço */
+#gameScreen .pack-glow { animation: pack-glow 1.15s ease-in-out infinite alternate; animation-delay: var(--d, 0s); }
+@keyframes pack-glow { from { opacity: 0.45; } to { opacity: 1; } }
+#gameScreen .pack-wag {
+  transform-box: fill-box; transform-origin: 92% 88%;
+  animation: pack-wag 0.55s ease-in-out infinite alternate; animation-delay: var(--d, 0s);
+}
+@keyframes pack-wag { from { transform: rotate(-5deg); } to { transform: rotate(7deg); } }
+#gameScreen .pack-bob { animation: pack-bob 2.2s ease-in-out infinite alternate; animation-delay: var(--d, 0s); }
+@keyframes pack-bob { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+#gameScreen .pack-flutter {
+  transform-box: fill-box; transform-origin: 100% 40%;
+  animation: pack-flutter 0.8s ease-in-out infinite alternate; animation-delay: var(--d, 0s);
+}
+@keyframes pack-flutter { from { transform: rotate(-4deg); } to { transform: rotate(5deg); } }
+
+/* personalizados: imagem do professor como cabeça-adesivo;
+   lado sem imagem continua clássico (rosto visível) */
+#gameScreen .arena[data-pack="personalizados"][data-custom-blue="sim"] .tug-team-blue .acc-custom,
+#gameScreen .arena[data-pack="personalizados"][data-custom-red="sim"] .tug-team-red .acc-custom { display: block; }
+#gameScreen .custom-disc { fill: rgba(255, 255, 255, 0.92); }
+#gameScreen .custom-ring { fill: none; stroke-width: 6; }
+#gameScreen .tug-team-blue .custom-ring { stroke: #2f7bff; }
+#gameScreen .tug-team-red .custom-ring { stroke: #f04438; }
+#gameScreen .arena[data-pack="personalizados"][data-custom-blue="sim"] .tug-team-blue .p-head > circle,
+#gameScreen .arena[data-pack="personalizados"][data-custom-blue="sim"] .tug-team-blue .hair,
+#gameScreen .arena[data-pack="personalizados"][data-custom-blue="sim"] .tug-team-blue .face,
+#gameScreen .arena[data-pack="personalizados"][data-custom-blue="sim"] .tug-team-blue .sweat,
+#gameScreen .arena[data-pack="personalizados"][data-custom-red="sim"] .tug-team-red .p-head > circle,
+#gameScreen .arena[data-pack="personalizados"][data-custom-red="sim"] .tug-team-red .hair,
+#gameScreen .arena[data-pack="personalizados"][data-custom-red="sim"] .tug-team-red .face,
+#gameScreen .arena[data-pack="personalizados"][data-custom-red="sim"] .tug-team-red .sweat { opacity: 0; }
+/* mesma imagem nos 3 bonecos, tamanhos levemente diferentes */
+#gameScreen .acc-custom { transform-box: fill-box; transform-origin: 50% 92%; }
+#gameScreen .tug-team .player:nth-child(1) .acc-custom { transform: scale(0.93); }
+#gameScreen .tug-team .player:nth-child(3) .acc-custom { transform: scale(1.05); }
+/* luvas do astronauta */
+#gameScreen .arena[data-pack="astronautas"] .tug-team-blue .hand { fill: #f4f7fb; }
+
+/* pele vira metal / escama / pelo, com variação por boneco */
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .player:nth-child(1) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #c7d3e0; }
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .player:nth-child(1) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #c7d3e0; }
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .player:nth-child(1) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #93a7bd; }
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .player:nth-child(1) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #93a7bd; }
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .player:nth-child(2) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #b9c9da; }
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .player:nth-child(2) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #b9c9da; }
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .player:nth-child(2) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #93a7bd; }
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .player:nth-child(2) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #93a7bd; }
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .player:nth-child(3) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #d3dde8; }
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .player:nth-child(3) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #d3dde8; }
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .player:nth-child(3) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #93a7bd; }
+#gameScreen .arena[data-pack="robos"] .tug-team-blue .player:nth-child(3) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #93a7bd; }
+#gameScreen .arena[data-pack="robos"] .tug-team-red .player:nth-child(1) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #69c24a; }
+#gameScreen .arena[data-pack="robos"] .tug-team-red .player:nth-child(1) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #69c24a; }
+#gameScreen .arena[data-pack="robos"] .tug-team-red .player:nth-child(1) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #4da335; }
+#gameScreen .arena[data-pack="robos"] .tug-team-red .player:nth-child(1) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #4da335; }
+#gameScreen .arena[data-pack="robos"] .tug-team-red .player:nth-child(2) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #57b83e; }
+#gameScreen .arena[data-pack="robos"] .tug-team-red .player:nth-child(2) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #57b83e; }
+#gameScreen .arena[data-pack="robos"] .tug-team-red .player:nth-child(2) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #4da335; }
+#gameScreen .arena[data-pack="robos"] .tug-team-red .player:nth-child(2) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #4da335; }
+#gameScreen .arena[data-pack="robos"] .tug-team-red .player:nth-child(3) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #7ed957; }
+#gameScreen .arena[data-pack="robos"] .tug-team-red .player:nth-child(3) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #7ed957; }
+#gameScreen .arena[data-pack="robos"] .tug-team-red .player:nth-child(3) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #4da335; }
+#gameScreen .arena[data-pack="robos"] .tug-team-red .player:nth-child(3) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #4da335; }
+#gameScreen .arena[data-pack="astronautas"] .tug-team-red .player:nth-child(1) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #9fe8b1; }
+#gameScreen .arena[data-pack="astronautas"] .tug-team-red .player:nth-child(1) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #9fe8b1; }
+#gameScreen .arena[data-pack="astronautas"] .tug-team-red .player:nth-child(1) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #6fce8b; }
+#gameScreen .arena[data-pack="astronautas"] .tug-team-red .player:nth-child(1) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #6fce8b; }
+#gameScreen .arena[data-pack="astronautas"] .tug-team-red .player:nth-child(2) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #8fe388; }
+#gameScreen .arena[data-pack="astronautas"] .tug-team-red .player:nth-child(2) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #8fe388; }
+#gameScreen .arena[data-pack="astronautas"] .tug-team-red .player:nth-child(2) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #6fce8b; }
+#gameScreen .arena[data-pack="astronautas"] .tug-team-red .player:nth-child(2) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #6fce8b; }
+#gameScreen .arena[data-pack="astronautas"] .tug-team-red .player:nth-child(3) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #b2f2c0; }
+#gameScreen .arena[data-pack="astronautas"] .tug-team-red .player:nth-child(3) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #b2f2c0; }
+#gameScreen .arena[data-pack="astronautas"] .tug-team-red .player:nth-child(3) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #6fce8b; }
+#gameScreen .arena[data-pack="astronautas"] .tug-team-red .player:nth-child(3) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #6fce8b; }
+#gameScreen .arena[data-pack="animais"] .tug-team-blue .player:nth-child(1) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #f2a541; }
+#gameScreen .arena[data-pack="animais"] .tug-team-blue .player:nth-child(1) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #f2a541; }
+#gameScreen .arena[data-pack="animais"] .tug-team-blue .player:nth-child(1) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #c47b24; }
+#gameScreen .arena[data-pack="animais"] .tug-team-blue .player:nth-child(1) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #c47b24; }
+#gameScreen .arena[data-pack="animais"] .tug-team-blue .player:nth-child(2) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #9aa5b1; }
+#gameScreen .arena[data-pack="animais"] .tug-team-blue .player:nth-child(2) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #9aa5b1; }
+#gameScreen .arena[data-pack="animais"] .tug-team-blue .player:nth-child(2) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #c47b24; }
+#gameScreen .arena[data-pack="animais"] .tug-team-blue .player:nth-child(2) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #c47b24; }
+#gameScreen .arena[data-pack="animais"] .tug-team-blue .player:nth-child(3) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #565f73; }
+#gameScreen .arena[data-pack="animais"] .tug-team-blue .player:nth-child(3) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #565f73; }
+#gameScreen .arena[data-pack="animais"] .tug-team-blue .player:nth-child(3) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #c47b24; }
+#gameScreen .arena[data-pack="animais"] .tug-team-blue .player:nth-child(3) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #c47b24; }
+#gameScreen .arena[data-pack="animais"] .tug-team-red .player:nth-child(1) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #b07a4f; }
+#gameScreen .arena[data-pack="animais"] .tug-team-red .player:nth-child(1) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #b07a4f; }
+#gameScreen .arena[data-pack="animais"] .tug-team-red .player:nth-child(1) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #8a5a33; }
+#gameScreen .arena[data-pack="animais"] .tug-team-red .player:nth-child(1) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #8a5a33; }
+#gameScreen .arena[data-pack="animais"] .tug-team-red .player:nth-child(2) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #e8c39a; }
+#gameScreen .arena[data-pack="animais"] .tug-team-red .player:nth-child(2) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #e8c39a; }
+#gameScreen .arena[data-pack="animais"] .tug-team-red .player:nth-child(2) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #8a5a33; }
+#gameScreen .arena[data-pack="animais"] .tug-team-red .player:nth-child(2) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #8a5a33; }
+#gameScreen .arena[data-pack="animais"] .tug-team-red .player:nth-child(3) :is([fill="#f6c79b"],[fill="#f1c27d"],[fill="#c68642"],[fill="#b07a4f"],[fill="#8d5524"],[fill="#6f4423"]) { fill: #5b6472; }
+#gameScreen .arena[data-pack="animais"] .tug-team-red .player:nth-child(3) :is([stroke="#f6c79b"],[stroke="#f1c27d"],[stroke="#c68642"],[stroke="#b07a4f"],[stroke="#8d5524"],[stroke="#6f4423"]) { stroke: #5b6472; }
+#gameScreen .arena[data-pack="animais"] .tug-team-red .player:nth-child(3) :is([fill="#dfa06f"],[fill="#d69a52"],[fill="#a3662c"],[fill="#8f5c33"],[fill="#6f3f16"],[fill="#5f1712"]) { fill: #8a5a33; }
+#gameScreen .arena[data-pack="animais"] .tug-team-red .player:nth-child(3) :is([stroke="#dfa06f"],[stroke="#d69a52"],[stroke="#a3662c"],[stroke="#8f5c33"],[stroke="#6f3f16"],[stroke="#5f1712"]) { stroke: #8a5a33; }
+
+/* seletor de personagens + envio das imagens personalizadas */
+.pack-options {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+}
+.pack-option {
+  display: flex; gap: 12px; align-items: flex-start;
+  border: 2px solid var(--border); border-radius: 14px;
+  padding: 14px; cursor: pointer; min-height: 56px;
+  background: rgba(16, 28, 66, 0.6); color: var(--ink);
+}
+.pack-option input {
+  width: 24px; height: 24px; flex: none; margin-top: 2px;
+  accent-color: var(--gold); cursor: pointer;
+}
+.pack-option strong { display: block; color: #ffffff; margin-bottom: 4px; }
+.pack-option small { display: block; color: var(--muted); line-height: 1.45; }
+.pack-option:has(input:checked) {
+  border-color: var(--gold); background: rgba(245, 179, 1, 0.1);
+  box-shadow: 0 0 0 2px rgba(245, 179, 1, 0.35);
+}
+.pack-option:focus-within { outline: 3px solid var(--gold); outline-offset: 2px; }
+@media (max-width: 860px) { .pack-options { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 540px) { .pack-options { grid-template-columns: 1fr; } }
+
+.custom-pack-panel { margin-top: 14px; }
+.custom-pack-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px;
+}
+@media (max-width: 640px) { .custom-pack-grid { grid-template-columns: 1fr; } }
+.custom-pack-side > strong { display: block; margin-bottom: 8px; color: #ffffff; }
+.custom-drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; text-align: center; min-height: 148px; padding: 16px;
+  border: 3px dashed var(--border); border-radius: 16px;
+  background: rgba(16, 28, 66, 0.6); color: var(--muted); cursor: pointer;
+}
+.custom-pack-blue .custom-drop { border-color: #6f8fe0; }
+.custom-pack-red .custom-drop { border-color: #e07a6f; }
+.custom-drop:hover, .custom-drop:focus-visible {
+  border-color: var(--gold); color: #ffffff; outline: none;
+}
+.custom-drop.is-dragover { border-color: var(--gold); background: rgba(245, 179, 1, 0.12); }
+.custom-preview {
+  width: 116px; height: 116px; object-fit: contain; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92); padding: 4px;
+}
+.custom-pack-blue .custom-preview { box-shadow: 0 0 0 5px #2f7bff; }
+.custom-pack-red .custom-preview { box-shadow: 0 0 0 5px #f04438; }
+.custom-pack-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.custom-pack-actions button { min-height: 48px; }
