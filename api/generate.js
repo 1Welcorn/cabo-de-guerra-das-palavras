@@ -39,11 +39,70 @@
 const SEARCH_TIMEOUT_MS = 12000;
 const MODEL_TIMEOUT_MS = 45000;
 
-const DIFFICULTY_LABEL = {
-  facil: 'fácil (perguntas diretas, vocabulário simples)',
-  media: 'média (exige atenção e um pouco de raciocínio)',
-  dificil: 'difícil (desafiadora, mas justa para a turma indicada)'
+/*
+ * Dificuldade mesclável: o professor marca 1, 2 ou os 3 níveis e a
+ * partida mistura os marcados em quantidades equilibradas (resto
+ * para os mais fáceis). Cada questão gerada carrega seu nível no
+ * campo "difficulty". Cliente antigo, de dificuldade única,
+ * continua funcionando (difficulty vira lista de um nível).
+ */
+const DIFFICULTY_LEVELS = ['facil', 'media', 'dificil'];
+const DIFFICULTY_NAMES = { facil: 'Fácil', media: 'Média', dificil: 'Difícil' };
+const DIFFICULTY_PLURALS = { facil: 'fáceis', media: 'médias', dificil: 'difíceis' };
+const DIFFICULTY_GUIDANCE = {
+  facil: 'reconhecimento e compreensão direta: contexto familiar e generoso em pistas, uma ideia por vez, vocabulário simples para a turma, distratores claramente diferentes para quem compreendeu o básico, pouca autonomia exigida — quem ainda está começando consegue entrar no jogo e aprender pelo contexto',
+  media: 'compreensão com atenção e um passo de raciocínio: relacionar pistas, comparar alternativas parecidas, distratores plausíveis baseados em erros frequentes, alguma autonomia para decidir pelo significado/uso — exige pensar, mas as pistas da questão sustentam a resposta',
+  dificil: 'inferência, transferência e autonomia: situação nova ou menos familiar, combinar duas informações, distratores fortes (possíveis na forma, inadequados no significado/situação), menos pistas óbvias — desafiadora, mas justa e defensável para a turma indicada, nunca obscura nem dependente de detalhe decorado'
 };
+
+function validDifficulty(value) {
+  if (typeof value !== 'string') return '';
+  const key = value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+  if (key.startsWith('facil') || key === 'easy') return 'facil';
+  if (key.startsWith('dificil') || key === 'hard') return 'dificil';
+  if (key.startsWith('medi') || key === 'medium') return 'media';
+  return '';
+}
+
+function normalizeDifficultyList(value, fallback) {
+  let raw = [];
+  if (Array.isArray(value)) raw = value;
+  else if (typeof value === 'string') raw = value.split(/[,+/;]/);
+  const picked = new Set(raw.map(validDifficulty).filter(Boolean));
+  const levels = DIFFICULTY_LEVELS.filter((level) => picked.has(level));
+  if (levels.length) return levels;
+  if (fallback != null) {
+    const fb = normalizeDifficultyList(fallback, null);
+    return fb.length ? fb : [];
+  }
+  if (fallback === null) return [];
+  return ['media'];
+}
+
+/* Quantidades equilibradas por nível; resto para os mais fáceis. */
+function difficultyMixCounts(count, levels) {
+  const list = normalizeDifficultyList(levels);
+  const total = Math.max(0, Math.floor(Number(count) || 0));
+  const base = Math.floor(total / list.length);
+  let rest = total - base * list.length;
+  const counts = { facil: 0, media: 0, dificil: 0 };
+  list.forEach((level) => {
+    counts[level] = base + (rest > 0 ? 1 : 0);
+    if (rest > 0) rest -= 1;
+  });
+  return counts;
+}
+
+function difficultyCountsText(counts) {
+  return DIFFICULTY_LEVELS
+    .filter((level) => counts && counts[level] > 0)
+    .map((level) => counts[level] + ' ' + DIFFICULTY_PLURALS[level])
+    .join(' + ');
+}
 
 /*
  * Arquitetura pedagógica: cada questão gerada recebe uma categoria
@@ -173,7 +232,13 @@ function validateInput(body) {
   }
 
   const grade = cleanText(body.grade, 60) || 'ensino fundamental';
-  const difficulty = ['facil', 'media', 'dificil'].includes(body.difficulty) ? body.difficulty : 'media';
+  /* Dificuldade mesclável (difficulties) com retrocompatibilidade:
+     cliente antigo manda só difficulty e vira mistura de um nível. */
+  const difficulties = normalizeDifficultyList(
+    Array.isArray(body.difficulties) && body.difficulties.length
+      ? body.difficulties
+      : body.difficulty);
+  const difficulty = difficulties[0];
 
   const count = Number(body.count ?? 10);
   if (!Number.isInteger(count) || count < 4 || count > 20) {
@@ -185,7 +250,7 @@ function validateInput(body) {
     return { error: 'O tempo por rodada deve ficar entre 10 e 120 segundos.' };
   }
 
-  return { value: { topic, content, grade, difficulty, count, timePerRound } };
+  return { value: { topic, content, grade, difficulty, difficulties, count, timePerRound } };
 }
 
 async function fetchWithTimeout(url, options, timeoutMs) {
@@ -301,11 +366,28 @@ function buildPrompt(input, sources) {
   if (input.content) {
     lines.push('Conteúdo principal (conhecimento/habilidade a desenvolver): ' + input.content);
   }
+  const difficultyCounts = difficultyMixCounts(input.count, input.difficulties);
   lines.push(
     'Turma/faixa etária: ' + input.grade,
-    'Dificuldade: ' + DIFFICULTY_LABEL[input.difficulty],
+    'Dificuldade (mistura escolhida pelo professor): ' +
+      input.difficulties.map((level) => DIFFICULTY_NAMES[level]).join(' + ') +
+      ' — exatamente ' + difficultyCountsText(difficultyCounts) +
+      ' (total ' + input.count + ').',
     'Quantidade de perguntas: exatamente ' + input.count,
     '',
+    'Níveis de dificuldade nesta partida (o nível muda a demanda cognitiva, os distratores e a autonomia exigida — não é só texto mais longo):'
+  );
+  for (const level of input.difficulties) {
+    lines.push(
+      '  • ' + difficultyCounts[level] + ' pergunta(s) com difficulty "' + level +
+      '" (' + DIFFICULTY_NAMES[level] + '): ' + DIFFICULTY_GUIDANCE[level] + '.'
+    );
+  }
+  lines.push(
+    '- Distribua os níveis ao longo da ordem do JSON em progressão gradual: a partida começa mais leve (níveis mais fáceis marcados predominam no início) e endurece aos poucos, sem blocos rígidos de um nível só e sem começar pelo nível mais difícil marcado. A mistura de níveis convive com a distribuição pedagógica abaixo: nível e categoria são dimensões diferentes da mesma pergunta.',
+    ''
+  );
+  lines.push(
     'Regras gerais:',
     '- Escreva em português brasileiro. Se o tema ou o conteúdo envolver aprender outro idioma (ex.: animais em inglês ou Present Perfect), os textos/perguntas podem estar nesse idioma, mas as explicações devem ficar em português.',
     '- Misture os tipos: cerca de ' + booleanCount + ' perguntas de verdadeiro ou falso (type "boolean") e o restante de múltipla escolha (type "multiple") com exatamente 4 alternativas.',
@@ -373,12 +455,16 @@ function buildPrompt(input, sources) {
   lines.push(
     '',
     'Responda SOMENTE com JSON válido, sem markdown e sem texto fora do JSON, neste formato:',
-    '{"questions":[{"question":"...","type":"multiple","category":"compreensao_contextualizada","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."},' +
-      '{"question":"...","type":"boolean","category":"padroes_inferencia","options":["Verdadeiro","Falso"],"correctIndex":0,"explanation":"..."}]}',
+    '{"questions":[{"question":"...","type":"multiple","category":"compreensao_contextualizada","difficulty":"' + input.difficulties[0] + '","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."},' +
+      '{"question":"...","type":"boolean","category":"padroes_inferencia","difficulty":"' + input.difficulties[input.difficulties.length - 1] + '","options":["Verdadeiro","Falso"],"correctIndex":0,"explanation":"..."}]}',
     'correctIndex é o índice (começando em 0) da alternativa correta em options.',
     'category é um metadado interno obrigatório de cada pergunta e deve ser exatamente um destes valores: ' +
       PEDAGOGICAL_CATEGORIES.map((c) => '"' + c.id + '"').join(', ') +
-      '. Classifique pela intenção pedagógica principal da pergunta, sem mencionar a categoria no texto da questão.'
+      '. Classifique pela intenção pedagógica principal da pergunta, sem mencionar a categoria no texto da questão.',
+    'difficulty é um metadado obrigatório de cada pergunta e deve ser exatamente um dos níveis marcados (' +
+      input.difficulties.map((level) => '"' + level + '"').join(', ') +
+      '), respeitando as quantidades exatas pedidas acima (' +
+      difficultyCountsText(difficultyCounts) + '). Não use nível não marcado.'
   );
 
   return lines.join('\n');
@@ -737,9 +823,11 @@ function normalizeQuestion(raw) {
   if (question.length < 3) return null;
   const explanation = cleanText(raw.explanation, 500);
   const category = normalizeCategory(raw.category ?? raw.categoria);
+  const difficulty = validDifficulty(raw.difficulty ?? raw.dificuldade ?? raw.nivel);
   const type = raw.type === 'boolean' ? 'boolean' : 'multiple';
   const base = { question, type, explanation };
   if (category) base.category = category;
+  if (difficulty) base.difficulty = difficulty;
 
   if (type === 'boolean') {
     const options = ['Verdadeiro', 'Falso'];
@@ -815,12 +903,46 @@ function categoryCounts(questions) {
   return counts;
 }
 
+function difficultyCountsOf(questions) {
+  const counts = { facil: 0, media: 0, dificil: 0, semNivel: 0 };
+  for (const q of questions) {
+    const level = validDifficulty(q.difficulty);
+    if (level) counts[level] += 1;
+    else counts.semNivel += 1;
+  }
+  return counts;
+}
+
+/*
+ * Se mesmo após o reparo faltar nível em alguma questão, completa
+ * pelo maior déficit em relação às contagens pedidas, para o
+ * cliente sempre receber o nível de cada questão (mediação/banco).
+ */
+function fillMissingDifficulties(questions, input) {
+  const targets = difficultyMixCounts(input.count, input.difficulties);
+  const counts = difficultyCountsOf(questions);
+  for (const q of questions) {
+    if (validDifficulty(q.difficulty)) continue;
+    let best = input.difficulties[0];
+    let bestDeficit = -Infinity;
+    for (const level of input.difficulties) {
+      const deficit = targets[level] - counts[level];
+      if (deficit > bestDeficit) { bestDeficit = deficit; best = level; }
+    }
+    q.difficulty = best;
+    counts[best] += 1;
+  }
+  return questions;
+}
+
 function assessQuestions(questions, input) {
   const issues = [];
   let penalty = 0;
   const count = questions.length;
   const targets = categoryTargets(input.count);
   const counts = categoryCounts(questions);
+  const difficultyTargets = difficultyMixCounts(input.count, input.difficulties);
+  const difficultyCounts = difficultyCountsOf(questions);
   const categorized = Object.values(counts).reduce((sum, value) => sum + value, 0);
 
   if (count < input.count) {
@@ -910,20 +1032,59 @@ function assessQuestions(questions, input) {
       issues.push('verificação explícita concentrada logo no início, antes da exposição/compreensão');
       penalty += 2;
     }
+
+    /* Mistura de dificuldades: quantidades exatas foram pedidas;
+       desvio pequeno é tolerado, fugir muito pede reparo. Nível
+       não marcado ou nível faltando conta como desvio. */
+    if (difficultyCounts.semNivel > 0) {
+      issues.push('faltam níveis de dificuldade válidos em ' +
+        difficultyCounts.semNivel + ' pergunta(s) (campo difficulty)');
+      penalty += difficultyCounts.semNivel >= 3 ? 5 : 2;
+    }
+    const difficultyDeviation = DIFFICULTY_LEVELS.reduce(
+      (sum, level) => sum + Math.abs(difficultyCounts[level] - difficultyTargets[level]),
+      0
+    );
+    const difficultyDeviationLimit = Math.max(2, Math.ceil(input.count * 0.3));
+    if (difficultyDeviation > difficultyDeviationLimit) {
+      issues.push('mistura de dificuldades longe do pedido (veio ' +
+        (difficultyCountsText(difficultyCounts) || 'sem níveis') +
+        '; pedido ' + difficultyCountsText(difficultyTargets) + ')');
+      penalty += 5 + Math.ceil(difficultyDeviation / 2);
+    }
+    // Progressão: começar pelo nível mais difícil marcado, sem
+    // nenhum do mais fácil marcado no primeiro terço, quebra o
+    // "começa leve e endurece aos poucos".
+    if (input.difficulties.length > 1 && count >= 6) {
+      const easiest = input.difficulties[0];
+      const hardest = input.difficulties[input.difficulties.length - 1];
+      const firstLevel = validDifficulty(questions[0].difficulty);
+      const earlyEasiest = questions
+        .slice(0, firstThird)
+        .filter((q) => validDifficulty(q.difficulty) === easiest).length;
+      if (firstLevel === hardest && earlyEasiest === 0) {
+        issues.push('a partida começa pelo nível mais difícil marcado, sem aquecimento nos níveis mais leves');
+        penalty += 2;
+      }
+    }
   }
 
-  return { issues, penalty, counts, targets };
+  return { issues, penalty, counts, targets, difficultyCounts, difficultyTargets };
 }
 
 function buildRepairPrompt(input, questions, assessment) {
   const targets = assessment.targets;
+  const difficultyTargets = assessment.difficultyTargets ||
+    difficultyMixCounts(input.count, input.difficulties);
   return [
     'Você é um revisor pedagógico de uma partida de jogo educacional. A primeira versão das perguntas reprovou no controle de qualidade pelos motivos abaixo. Devolva o conjunto COMPLETO corrigido, mantendo o que já está bom e reescrevendo o que for necessário.',
     '',
     input.topic ? 'Tema da atividade (contexto): ' + input.topic : '',
     input.content ? 'Conteúdo principal (alvo de aprendizagem): ' + input.content : '',
     'Turma/faixa etária: ' + input.grade,
-    'Dificuldade: ' + DIFFICULTY_LABEL[input.difficulty],
+    'Dificuldade (mistura escolhida pelo professor): ' +
+      input.difficulties.map((level) => DIFFICULTY_NAMES[level]).join(' + ') +
+      ' — exatamente ' + difficultyCountsText(difficultyTargets) + '.',
     'Quantidade de perguntas: exatamente ' + input.count,
     '',
     'Problemas detectados:',
@@ -934,9 +1095,14 @@ function buildRepairPrompt(input, questions, assessment) {
       '- ' + targets[category.id] + ' de ' + input.count + ' — category "' + category.id +
       '" (' + category.label + '): ' + category.guidance + '.'),
     '',
+    'Níveis de dificuldade (quantidades exatas; o nível muda demanda cognitiva, distratores e autonomia — não é só texto mais longo):',
+    ...input.difficulties.map((level) =>
+      '- ' + difficultyTargets[level] + ' pergunta(s) com difficulty "' + level +
+      '" (' + DIFFICULTY_NAMES[level] + '): ' + DIFFICULTY_GUIDANCE[level] + '.'),
+    '',
     'Exigências da versão corrigida:',
     '- Princípio norteador: o estudante não precisa saber tudo para jogar; ele também aprende jogando. Assimilação contextualizada, com exposição recorrente, associação forma-significado, descoberta de padrões, aplicação em situações e avaliação formativa.',
-    '- Progressão cognitiva na ordem das perguntas: familiarização/exposição, reconhecimento, compreensão, associação/interpretação, inferência/padrões, aplicação, consolidação/transferência. Verificação explícita é minoria e preferencialmente na segunda metade.',
+    '- Progressão cognitiva na ordem das perguntas: familiarização/exposição, reconhecimento, compreensão, associação/interpretação, inferência/padrões, aplicação, consolidação/transferência. Verificação explícita é minoria e preferencialmente na segunda metade. Os níveis de dificuldade também progridem: começa mais leve e endurece aos poucos, sem blocos rígidos e sem começar pelo nível mais difícil marcado.',
     '- O conteúdo-alvo aparece intencionalmente em enunciados, mini-textos, diálogos, situações, alternativas e feedbacks — nunca só como decoração.',
     '- Distratores baseados em erros e interpretações equivocadas reais; sem ambiguidade, sem alternativas absurdas ou duplicadas, sem “todas/nenhuma das anteriores”, sem repetir perguntas ou moldes.',
     '- Cada explanation é feedback breve e acessível: por que a resposta está certa, qual equívoco provável ela esclarece e como forma, significado e contexto se ligam.',
@@ -948,9 +1114,13 @@ function buildRepairPrompt(input, questions, assessment) {
     JSON.stringify({ questions }),
     '',
     'Responda SOMENTE com JSON válido, sem markdown, no formato:',
-    '{"questions":[{"question":"...","type":"multiple","category":"compreensao_contextualizada","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."}]}',
+    '{"questions":[{"question":"...","type":"multiple","category":"compreensao_contextualizada","difficulty":"' + input.difficulties[0] + '","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."}]}',
     'category deve ser exatamente um destes valores: ' +
-      PEDAGOGICAL_CATEGORIES.map((c) => '"' + c.id + '"').join(', ') + '.'
+      PEDAGOGICAL_CATEGORIES.map((c) => '"' + c.id + '"').join(', ') + '.',
+    'difficulty deve ser exatamente um dos níveis marcados (' +
+      input.difficulties.map((level) => '"' + level + '"').join(', ') +
+      '), nas quantidades exatas pedidas (' +
+      difficultyCountsText(difficultyTargets) + ').'
   ].filter(Boolean).join('\n');
 }
 
@@ -1100,6 +1270,9 @@ export default async function handler(req, res) {
     );
   }
 
+  fillMissingDifficulties(questions, input);
+  assessment = assessQuestions(questions, input);
+
   return send(res, 200, {
     ok: true,
     topic: input.topic,
@@ -1107,6 +1280,7 @@ export default async function handler(req, res) {
     title: lessonTitle(input.topic, input.content),
     grade: input.grade,
     difficulty: input.difficulty,
+    difficulties: input.difficulties,
     provider: result.provider,
     model: result.model || null,
     // Se o primeiro provedor recusou e outro gerou, diz quais foram —
@@ -1122,7 +1296,9 @@ export default async function handler(req, res) {
     quality: {
       repaired,
       categories: assessment.counts,
-      categoryTargets: assessment.targets
+      categoryTargets: assessment.targets,
+      difficulties: assessment.difficultyCounts,
+      difficultyTargets: assessment.difficultyTargets
     },
     // Só devolve fontes reais da busca; nunca URLs inventadas pelo modelo.
     sources: sources.map(({ title, url }) => ({ title, url })),

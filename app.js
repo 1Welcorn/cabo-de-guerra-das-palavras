@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v29-bonecos-vivos-1';
+const CABO_ASSET_VERSION = 'v30-dificuldade-mesclavel-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -194,6 +194,70 @@ const BUILTIN_BANKS = [
     ]
   }
 ];
+
+/* Níveis plausíveis das perguntas prontas (relativos à turma do
+   banco: palavra muito comum = fácil; menos comum ou com
+   distrator que confunde = média/difícil), para a dificuldade
+   mesclável funcionar também na demonstração e nos bancos
+   prontos. Pergunta fora do mapa fica 'facil'. */
+const BUILTIN_QUESTION_LEVELS = {
+  'pronto-animais-demo': {
+    "Como se diz 'vaca' em inglês?": 'media',
+    "Como se diz 'pato' em inglês?": 'media',
+    "Como se diz 'leão' em inglês?": 'media',
+    "'Snake' significa peixe.": 'media',
+    "'Mouse' significa elefante.": 'dificil',
+    "Como se diz 'coelho' em inglês?": 'dificil',
+    "Como se diz 'cabra' em inglês?": 'dificil',
+    "Como se diz 'macaco' em inglês?": 'dificil'
+  },
+  'pronto-frutas-comidas': {
+    "Como se diz 'morango' em inglês?": 'media',
+    "Como se diz 'uva' em inglês?": 'media',
+    "Como se diz 'queijo' em inglês?": 'media',
+    "Como se diz 'ovo' em inglês?": 'media',
+    "Como se diz 'pão' em inglês?": 'dificil',
+    "Como se diz 'arroz' em inglês?": 'dificil',
+    "'Egg' significa queijo.": 'dificil'
+  },
+  'pronto-cores-numeros': {
+    "Como se diz 'preto' em inglês?": 'media',
+    "Como se diz 'branco' em inglês?": 'media',
+    "'Pink' significa rosa.": 'media',
+    "Como se diz o número 7 em inglês?": 'media',
+    "Como se diz o número 10 em inglês?": 'media',
+    "Como se diz o número 12 em inglês?": 'dificil',
+    "Como se diz o número 20 em inglês?": 'dificil',
+    "'Brown' significa roxo.": 'dificil'
+  },
+  'pronto-objetos-escola': {
+    "Como se diz 'caderno' em inglês?": 'media',
+    "Como se diz 'mochila' em inglês?": 'media',
+    "Como se diz 'cadeira' em inglês?": 'media',
+    "Como se diz 'régua' em inglês?": 'media',
+    "Como se diz 'borracha' (de apagar) em inglês?": 'dificil',
+    "Como se diz 'tesoura' em inglês?": 'dificil',
+    "'Board' pode ser a lousa/quadro da sala.": 'dificil',
+    "'Pen' significa tesoura.": 'dificil'
+  },
+  'pronto-familia': {
+    "Como se diz 'avó' em inglês?": 'media',
+    "Como se diz 'avô' em inglês?": 'media',
+    "Como se diz 'bebê' em inglês?": 'media',
+    "'Son' significa filho.": 'media',
+    "Como se diz 'família' em inglês?": 'dificil',
+    "Como se diz 'amigo' ou 'amiga' em inglês?": 'dificil',
+    "Como se diz 'crianças' em inglês?": 'dificil',
+    "'Daughter' significa mãe.": 'dificil'
+  }
+};
+BUILTIN_BANKS.forEach((bank) => {
+  const levels = BUILTIN_QUESTION_LEVELS[bank.id] || {};
+  bank.difficulties = ['facil', 'media', 'dificil'];
+  bank.questions.forEach((question) => {
+    question.difficulty = levels[question.question] || 'facil';
+  });
+});
 
 const SAVED_KEY = 'caboDeGuerra.partidasSalvas.v1';
 const BANKS_KEY = 'caboDeGuerra.bancosOffline.v1';
@@ -465,6 +529,16 @@ function normalizeQuestionMode(value) {
 
 function questionPairCost(a, b, distance) {
   let cost = 0;
+  /* Justiça entre times: parear preferencialmente o mesmo nível de
+     dificuldade (pesa mais que a categoria pedagógica). */
+  const levelA = validDifficulty(a && a.difficulty);
+  const levelB = validDifficulty(b && b.difficulty);
+  if (levelA && levelB) {
+    cost += Math.abs(DIFFICULTY_LEVELS.indexOf(levelA) -
+      DIFFICULTY_LEVELS.indexOf(levelB)) * 120;
+  } else if (levelA || levelB) {
+    cost += 30;
+  }
   if (a.category && b.category) cost += a.category === b.category ? 0 : 100;
   else if (a.category || b.category) cost += 25;
   if ((a.type || 'multiple') !== (b.type || 'multiple')) cost += 60;
@@ -538,7 +612,11 @@ const els = {
   reviewFooterHint: $('reviewFooterHint'), reviewFooterStatus: $('reviewFooterStatus'),
   setupForm: $('setupForm'), topicInput: $('topicInput'), contentInput: $('contentInput'),
   gradeSelect: $('gradeSelect'),
-  difficultySelect: $('difficultySelect'), countSelect: $('countSelect'), timeSelect: $('timeSelect'),
+  difficultyFacilInput: $('difficultyFacilInput'),
+  difficultyMediaInput: $('difficultyMediaInput'),
+  difficultyDificilInput: $('difficultyDificilInput'),
+  difficultyHint: $('difficultyHint'),
+  countSelect: $('countSelect'), timeSelect: $('timeSelect'),
   blueNameInput: $('blueNameInput'), redNameInput: $('redNameInput'),
   modeDifferentInput: $('modeDifferentInput'), modeSameInput: $('modeSameInput'),
   questionModeHint: $('questionModeHint'),
@@ -598,7 +676,8 @@ const els = {
 };
 
 const state = {
-  topic: '', content: '', grade: '', difficulty: 'media', demo: false, sourceLabel: '', bankNotice: '',
+  topic: '', content: '', grade: '', difficulty: 'media', difficulties: ['media'],
+  demo: false, sourceLabel: '', bankNotice: '',
   questions: [], sources: [], questionMode: 'diferentes', explanationBetweenRounds: false, rounds: [],
   teamNames: { blue: 'Time Azul', red: 'Time Vermelho' },
   timePerRound: 30,
@@ -813,6 +892,212 @@ function lessonTitle(topic, content) {
   return cleanTopic || cleanContent;
 }
 
+/* ============================================================
+   Dificuldade mesclável (v30)
+   O professor marca 1, 2 ou os 3 níveis (Fácil/Média/Difícil) e a
+   partida mistura os níveis marcados em quantidades equilibradas
+   (o resto da divisão vai para os níveis mais fáceis). Cada
+   questão carrega seu nível (difficulty); bancos antigos sem
+   nível por questão herdam o nível do banco. Funções puras.
+   ============================================================ */
+
+const DIFFICULTY_LEVELS = ['facil', 'media', 'dificil'];
+const DIFFICULTY_LABELS = { facil: 'Fácil', media: 'Média', dificil: 'Difícil' };
+const DIFFICULTY_PLURALS = { facil: 'fáceis', media: 'médias', dificil: 'difíceis' };
+const DIFFICULTY_SINGULARS = { facil: 'fácil', media: 'média', dificil: 'difícil' };
+
+/* Nível válido ou '' (sem inventar nível para questão antiga). */
+function validDifficulty(value) {
+  const key = normalizeKey(value);
+  if (key.startsWith('facil') || key === 'easy') return 'facil';
+  if (key.startsWith('dificil') || key === 'hard') return 'dificil';
+  if (key.startsWith('medi') || key === 'medium') return 'media';
+  return '';
+}
+
+/*
+ * Lista de níveis marcados, sempre na ordem fácil→difícil e sem
+ * repetir. Aceita array, texto único ou texto separado por
+ * vírgula/+/espaço (retrocompatibilidade). Vazia/inválida devolve
+ * o fallback normalizado, ou ['media'] (padrão histórico).
+ */
+function normalizeDifficultyList(value, fallback) {
+  let raw = [];
+  if (Array.isArray(value)) raw = value;
+  else if (typeof value === 'string') raw = value.split(/[,+/;]/);
+  const picked = new Set(raw.map(validDifficulty).filter(Boolean));
+  const levels = DIFFICULTY_LEVELS.filter((level) => picked.has(level));
+  if (levels.length) return levels;
+  if (fallback != null) {
+    const fb = normalizeDifficultyList(fallback, null);
+    return fb.length ? fb : [];
+  }
+  if (fallback === null) return [];
+  return ['media'];
+}
+
+/* Quantidades equilibradas por nível; resto para os mais fáceis.
+   Ex.: 12 em Fácil+Média = 6+6; 10 nos três = 4+3+3; 4 nos três = 2+1+1. */
+function difficultyMixCounts(count, levels) {
+  const list = normalizeDifficultyList(levels);
+  const total = Math.max(0, Math.floor(Number(count) || 0));
+  const base = Math.floor(total / list.length);
+  let rest = total - base * list.length;
+  const counts = {};
+  DIFFICULTY_LEVELS.forEach((level) => { counts[level] = 0; });
+  list.forEach((level) => {
+    counts[level] = base + (rest > 0 ? 1 : 0);
+    if (rest > 0) rest -= 1;
+  });
+  return counts;
+}
+
+function difficultyMixLabel(levels) {
+  return normalizeDifficultyList(levels)
+    .map((level) => DIFFICULTY_LABELS[level]).join(' + ');
+}
+
+/* "6 fáceis + 6 médias" a partir de contagens (só níveis com >0). */
+function difficultyCountsText(counts) {
+  return DIFFICULTY_LEVELS
+    .filter((level) => counts && counts[level] > 0)
+    .map((level) => counts[level] + ' ' +
+      (counts[level] === 1 ? DIFFICULTY_SINGULARS[level] : DIFFICULTY_PLURALS[level]))
+    .join(' + ');
+}
+
+function difficultyMixSummary(count, levels) {
+  const total = Math.max(0, Math.floor(Number(count) || 0));
+  if (!total) return '';
+  return total + (total === 1 ? ' pergunta' : ' perguntas') + ': ' +
+    difficultyCountsText(difficultyMixCounts(total, levels)) + '.';
+}
+
+/* Nível efetivo de uma questão: o dela, senão o do banco, senão ''. */
+function questionDifficulty(question, bankDifficulty) {
+  return validDifficulty(question && question.difficulty) ||
+    validDifficulty(bankDifficulty) || '';
+}
+
+function difficultyCountsOf(questions, bankDifficulty) {
+  const counts = { facil: 0, media: 0, dificil: 0, semNivel: 0 };
+  (Array.isArray(questions) ? questions : []).forEach((q) => {
+    const level = questionDifficulty(q, bankDifficulty);
+    if (level) counts[level] += 1;
+    else counts.semNivel += 1;
+  });
+  return counts;
+}
+
+/*
+ * Monta a partida de um banco respeitando os níveis marcados:
+ * distribuição equilibrada entre os níveis (redistribuindo quando
+ * um nível tem poucas), ordem com progressão leve→difícil e
+ * embaralhamento dentro do nível (preserveOrder mantém a ordem
+ * planejada das partidas geradas por IA). Se os níveis marcados
+ * não bastarem, completa com os demais níveis — nunca em
+ * silêncio: o aviso diz quantas havia e quantas entraram de fora.
+ */
+function selectBankQuestions(questions, count, levels, options) {
+  const opts = options || {};
+  const marked = normalizeDifficultyList(levels);
+  const all = (Array.isArray(questions) ? questions : []).slice();
+  const target = Math.min(Math.max(0, Math.floor(Number(count) || 0)), all.length);
+  const shuffleFn = typeof opts.shuffleFn === 'function' ? opts.shuffleFn : shuffle;
+  const annotated = all.map((q, index) => ({
+    q, index, level: questionDifficulty(q, opts.bankDifficulty)
+  }));
+  const pools = { facil: [], media: [], dificil: [], semNivel: [] };
+  annotated.forEach((item) => {
+    pools[item.level || 'semNivel'].push(item);
+  });
+  DIFFICULTY_LEVELS.concat('semNivel').forEach((key) => {
+    if (!opts.preserveOrder) pools[key] = shuffleFn(pools[key]);
+  });
+
+  const matchedTotal = marked.reduce((sum, level) => sum + pools[level].length, 0);
+  const picked = [];
+  const used = new Set();
+  // Rodízio entre os níveis marcados: equilibrado e redistribui
+  // sozinho quando um nível acaba antes dos outros.
+  let progressed = true;
+  while (picked.length < target && progressed) {
+    progressed = false;
+    for (const level of marked) {
+      if (picked.length >= target) break;
+      const item = pools[level].find((candidate) => !used.has(candidate.index));
+      if (item) {
+        used.add(item.index);
+        picked.push(item);
+        progressed = true;
+      }
+    }
+  }
+  const matchedPicked = picked.length;
+
+  let notice = '';
+  if (picked.length < target) {
+    const others = annotated
+      .filter((item) => !used.has(item.index))
+      .sort((a, b) => {
+        const rank = (item) => item.level
+          ? DIFFICULTY_LEVELS.indexOf(item.level) : DIFFICULTY_LEVELS.length;
+        return rank(a) - rank(b) || a.index - b.index;
+      });
+    const orderedOthers = opts.preserveOrder ? others : shuffleFn(others);
+    // Completar também em progressão: mais leves primeiro.
+    orderedOthers.sort((a, b) => {
+      const rank = (item) => item.level
+        ? DIFFICULTY_LEVELS.indexOf(item.level) : DIFFICULTY_LEVELS.length;
+      return rank(a) - rank(b);
+    });
+    for (const item of orderedOthers) {
+      if (picked.length >= target) break;
+      used.add(item.index);
+      picked.push(item);
+    }
+    const filled = picked.length - matchedPicked;
+    if (matchedTotal === 0) {
+      notice = 'Este banco não tem perguntas nos níveis marcados (' +
+        difficultyMixLabel(marked) + '), então a partida usa o banco todo' +
+        (filled ? ' (' + filled + ' pergunta(s) de outros níveis)' : '') + '. ';
+    } else {
+      notice = 'Este banco tem só ' + matchedTotal + ' pergunta(s) nos níveis marcados (' +
+        difficultyMixLabel(marked) + '); para completar as ' + target +
+        ', entraram ' + filled + ' de outros níveis. ';
+    }
+  }
+
+  // Progressão leve→difícil; dentro do nível, a ordem já sorteada
+  // (ou a ordem planejada, com preserveOrder). Sem nível vai ao fim.
+  const rankOf = (item) => item.level
+    ? DIFFICULTY_LEVELS.indexOf(item.level) : DIFFICULTY_LEVELS.length;
+  const orderedPicked = picked
+    .map((item, position) => ({ item, position }))
+    .sort((a, b) => rankOf(a.item) - rankOf(b.item) || a.position - b.position)
+    .map((entry) => entry.item);
+
+  const counts = difficultyCountsOf(
+    orderedPicked.map((item) => item.q), opts.bankDifficulty);
+  if (!notice && matchedPicked === target && target > 0) {
+    const desired = difficultyMixCounts(target, marked);
+    const skewed = marked.some((level) => counts[level] !== desired[level]);
+    if (skewed) {
+      notice = 'Mistura real deste banco: ' + difficultyCountsText(counts) +
+        ' (o banco não tem a quantidade equilibrada de cada nível marcado). ';
+    }
+  }
+
+  return {
+    questions: orderedPicked.map((item) => item.q),
+    notice,
+    matched: matchedTotal,
+    matchedPicked,
+    filledFromOthers: picked.length - matchedPicked,
+    counts
+  };
+}
+
 function sanitizeSetupDraft(raw, options) {
   const draft = raw && typeof raw === 'object' ? raw : {};
   const opts = options || {};
@@ -821,11 +1106,21 @@ function sanitizeSetupDraft(raw, options) {
     return Array.isArray(list) && list.includes(text) ? text : null;
   };
   const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : null);
+  /* Dificuldade mesclável: rascunho novo traz difficulties (lista);
+     rascunho antigo, de dificuldade única, migra para aquela
+     marcada. Sem nada válido, null mantém o padrão da tela. */
+  const markedLevels = normalizeDifficultyList(
+    Array.isArray(draft.difficulties) && draft.difficulties.length
+      ? draft.difficulties
+      : draft.difficulty,
+    null
+  );
   return {
     topic: text(draft.topic, 120),
     content: text(draft.content, 120),
     grade: pick(draft.grade, opts.grades),
-    difficulty: pick(draft.difficulty, opts.difficulties),
+    difficulty: markedLevels.length ? markedLevels[0] : null,
+    difficulties: markedLevels.length ? markedLevels : null,
     count: pick(draft.count, opts.counts),
     timePerRound: pick(draft.timePerRound, opts.times),
     blueName: text(draft.blueName, 30),
@@ -1133,6 +1428,11 @@ function validateQuestion(raw) {
   if (PEDAGOGICAL_CATEGORY_LABELS[raw.category]) {
     validated.category = raw.category;
   }
+  /* Nível da questão (dificuldade mesclável): preservado quando
+     válido; questão antiga sem nível segue válida e herda o
+     nível do banco na hora de montar a partida. */
+  const level = validDifficulty(raw.difficulty);
+  if (level) validated.difficulty = level;
   return validated;
 }
 
@@ -1219,6 +1519,11 @@ function rowsToBanks(rows, options) {
         explanation: cell(row, 'explicacao')
       };
     }
+
+    /* Nível de cada linha da planilha (coluna Dificuldade): a
+       mistura de níveis do banco nasce daqui. */
+    const rowLevel = validDifficulty(cell(row, 'dificuldade'));
+    if (rowLevel) question.difficulty = rowLevel;
 
     question = validateQuestion(question);
     if (!question) { ignored++; return; }
@@ -1573,7 +1878,8 @@ function canonicalBanksSignature(banks) {
         type: q.type,
         options: q.options,
         correctIndex: q.correctIndex,
-        explanation: q.explanation || ''
+        explanation: q.explanation || '',
+        difficulty: q.difficulty || ''
       }))
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -2625,9 +2931,14 @@ function bankToSheetRows(bank) {
     .map(validateQuestion)
     .filter(Boolean)
     .map((question) => {
+      /* Coluna Dificuldade leva o nível de cada questão (mistura
+         preservada na planilha); sem nível, o do banco. 'media'
+         vira 'medio', que é o valor da listinha do modelo. */
+      const rawLevel = validDifficulty(question.difficulty) || difficulty;
+      const questionLevel = rawLevel === 'media' ? 'medio' : rawLevel;
       if (question.type === 'boolean') {
         return [
-          bankName, topic, grade, difficulty, question.question,
+          bankName, topic, grade, questionLevel, question.question,
           'verdadeiro_falso', '', '', '', '',
           question.correctIndex === 0 ? 'Verdadeiro' : 'Falso',
           question.explanation || ''
@@ -2636,7 +2947,7 @@ function bankToSheetRows(bank) {
       const alternatives = question.options.slice(0, 4);
       while (alternatives.length < 4) alternatives.push('');
       return [
-        bankName, topic, grade, difficulty, question.question,
+        bankName, topic, grade, questionLevel, question.question,
         'multipla_escolha',
         alternatives[0], alternatives[1], alternatives[2], alternatives[3],
         'ABCD'[question.correctIndex] || 'A',
@@ -2706,6 +3017,8 @@ function normalizeReviewItem(raw, index) {
   if (PEDAGOGICAL_CATEGORY_LABELS[item.category]) {
     normalized.category = item.category;
   }
+  const level = validDifficulty(item.difficulty);
+  if (level) normalized.difficulty = level;
   return normalized;
 }
 
@@ -2800,13 +3113,23 @@ function sanitizeReviewDraft(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.items)) return null;
   const items = raw.items.slice(0, 40).map(normalizeReviewItem);
   if (!items.length) return null;
+  /* Mistura marcada na geração; rascunho antigo (nível único)
+     migra para aquela marcada. Item sem nível herda o primeiro
+     nível da mistura — o professor pode trocar na mediação. */
+  const difficulties = normalizeDifficultyList(
+    Array.isArray(raw.difficulties) && raw.difficulties.length
+      ? raw.difficulties : raw.difficulty);
+  items.forEach((item) => {
+    if (!item.difficulty) item.difficulty = difficulties[0];
+  });
   return {
     id: cleanText(raw.id, 80) || ('g' + Date.now().toString(36)),
     createdAt: validIsoOrNull(raw.createdAt) || new Date().toISOString(),
     topic: cleanText(raw.topic, 160),
     content: cleanText(raw.content, 160),
     grade: cleanText(raw.grade, 80),
-    difficulty: normalizeDifficulty(raw.difficulty),
+    difficulty: difficulties[0],
+    difficulties,
     sources: (Array.isArray(raw.sources) ? raw.sources : [])
       .filter((s) => s && typeof s === 'object')
       .slice(0, 8)
@@ -2919,6 +3242,9 @@ function validateBank(raw) {
     content: String(raw.content || '').trim().slice(0, 160),
     grade: String(raw.grade || '').trim().slice(0, 80),
     difficulty: normalizeDifficulty(raw.difficulty),
+    difficulties: normalizeDifficultyList(
+      Array.isArray(raw.difficulties) && raw.difficulties.length
+        ? raw.difficulties : raw.difficulty),
     origin,
     demo: false,
     questions,
@@ -3338,6 +3664,7 @@ function allPlayableBanks() {
       content: game.content || '',
       grade: game.grade,
       difficulty: game.difficulty,
+      difficulties: game.difficulties,
       origin: 'ia',
       questions: game.questions,
       sources: game.sources || [],
@@ -3360,24 +3687,31 @@ function setSheetStatus(text, kind) {
 
 function playBank(bank) {
   const cfg = readSetup();
-  // Partidas geradas por IA têm progressão pedagógica planejada
-  // (exposição -> compreensão -> padrões -> aplicação -> consolidação),
-  // então a ordem é preservada ao rejogar. Bancos prontos, de
-  // planilha ou de arquivo continuam embaralhando como antes.
-  // As alternativas seguem embaralhadas por lado em todos os casos.
-  const ordered = bank.origin === 'ia' ? bank.questions.slice() : shuffle(bank.questions);
-  const questions = ordered.slice(0, Math.min(cfg.count, bank.questions.length));
+  // Dificuldade mesclável também no banco: monta a partida com os
+  // níveis marcados, equilibrada e em progressão leve→difícil.
+  // Partidas geradas por IA têm progressão pedagógica planejada,
+  // então dentro de cada nível a ordem é preservada ao rejogar;
+  // bancos prontos, de planilha ou de arquivo embaralham dentro
+  // do nível. Se faltarem perguntas nos níveis marcados, completa
+  // com os demais avisando na tela — nunca em silêncio.
+  const selection = selectBankQuestions(bank.questions, cfg.count, cfg.difficulties, {
+    bankDifficulty: bank.difficulty,
+    preserveOrder: bank.origin === 'ia'
+  });
+  const questions = selection.questions;
   const shortNotice = bank.questions.length < cfg.count
     ? 'Este banco tem ' + bank.questions.length + ' perguntas, menos que as ' + cfg.count + ' escolhidas — a partida usa todas. '
     : '';
-  const notice = shortNotice + questionRoundsSummary(questions.length, cfg.questionMode);
+  const notice = shortNotice + selection.notice +
+    questionRoundsSummary(questions.length, cfg.questionMode);
   setBankStatus(notice, notice ? 'error' : '');
   setStatus('');
   startGame({
     topic: bank.topic || bank.name,
     content: bank.content || '',
     grade: bank.grade || cfg.grade,
-    difficulty: bank.difficulty || cfg.difficulty,
+    difficulty: cfg.difficulty,
+    difficulties: cfg.difficulties,
     questions,
     sources: bank.sources || [],
     demo: Boolean(bank.demo),
@@ -3784,6 +4118,10 @@ function renderBanks() {
     ];
     if (bank.content) parts.push('Conteúdo principal: ' + bank.content);
     if (bank.grade) parts.push(bank.grade);
+    const levelCounts = difficultyCountsOf(bank.questions, bank.difficulty);
+    if (difficultyCountsText(levelCounts)) {
+      parts.push('Níveis: ' + difficultyCountsText(levelCounts));
+    }
     if (bank.origin === 'arquivo') {
       if (bank.fileName) parts.push(bank.fileName);
       if (bank.uploadedAt || bank.syncedAt) {
@@ -3878,6 +4216,48 @@ function renderIdeas() {
   });
 }
 
+/* Níveis marcados nos chips, na ordem fácil→difícil. Nunca vazio:
+   sem marcação (não deveria acontecer), volta o padrão Média. */
+function difficultyInputs() {
+  return [
+    ['facil', els.difficultyFacilInput],
+    ['media', els.difficultyMediaInput],
+    ['dificil', els.difficultyDificilInput]
+  ].filter((entry) => entry[1]);
+}
+
+function selectedDifficultyLevels() {
+  const marked = difficultyInputs()
+    .filter((entry) => entry[1].checked)
+    .map((entry) => entry[0]);
+  return normalizeDifficultyList(marked);
+}
+
+function setDifficultyLevels(levels) {
+  const marked = new Set(normalizeDifficultyList(levels));
+  difficultyInputs().forEach((entry) => {
+    entry[1].checked = marked.has(entry[0]);
+  });
+  updateDifficultyHint();
+}
+
+/* Retorno imediato da mistura para a quantidade escolhida. */
+function updateDifficultyHint(warning) {
+  if (!els.difficultyHint) return;
+  if (warning) {
+    els.difficultyHint.textContent = warning;
+    els.difficultyHint.className = 'field-help difficulty-hint warn';
+    return;
+  }
+  const levels = selectedDifficultyLevels();
+  const count = Number(els.countSelect && els.countSelect.value) || 10;
+  els.difficultyHint.textContent =
+    'Mistura escolhida: ' + difficultyMixLabel(levels) + ' — ' +
+    difficultyMixSummary(count, levels) +
+    ' A partida começa mais leve e endurece aos poucos. Fica salvo no seu perfil.';
+  els.difficultyHint.className = 'field-help difficulty-hint';
+}
+
 function readSetup() {
   const blueName = els.blueNameInput.value.trim() || 'Time Azul';
   const redName = els.redNameInput.value.trim() || 'Time Vermelho';
@@ -3886,11 +4266,15 @@ function readSetup() {
   const names = isDefaultTeamPair(blueName, redName)
     ? { blueName: 'Time Azul', redName: 'Time Vermelho' }
     : { blueName, redName };
+  const difficulties = selectedDifficultyLevels();
   return {
     topic: els.topicInput.value.trim(),
     content: els.contentInput.value.trim(),
     grade: els.gradeSelect.value,
-    difficulty: els.difficultySelect.value,
+    /* difficulty (singular) fica como primeiro nível marcado,
+       para compatibilidade; difficulties é a mistura de verdade. */
+    difficulty: difficulties[0],
+    difficulties,
     count: Number(els.countSelect.value),
     timePerRound: Number(els.timeSelect.value),
     blueName: names.blueName,
@@ -3938,7 +4322,8 @@ function saveSetupDraft() {
       topic: els.topicInput.value,
       content: els.contentInput.value,
       grade: els.gradeSelect.value,
-      difficulty: els.difficultySelect.value,
+      difficulty: readSetup().difficulty,
+      difficulties: readSetup().difficulties,
       count: els.countSelect.value,
       timePerRound: els.timeSelect.value,
       blueName: els.blueNameInput.value,
@@ -3958,14 +4343,13 @@ function restoreSetupDraft() {
   if (!raw) return;
   const draft = sanitizeSetupDraft(raw, {
     grades: selectValues(els.gradeSelect),
-    difficulties: selectValues(els.difficultySelect),
     counts: selectValues(els.countSelect),
     times: selectValues(els.timeSelect)
   });
   if (draft.topic != null) els.topicInput.value = draft.topic;
   if (draft.content != null) els.contentInput.value = draft.content;
   if (draft.grade) els.gradeSelect.value = draft.grade;
-  if (draft.difficulty) els.difficultySelect.value = draft.difficulty;
+  if (draft.difficulties) setDifficultyLevels(draft.difficulties);
   if (draft.count) els.countSelect.value = draft.count;
   if (draft.timePerRound) els.timeSelect.value = draft.timePerRound;
   if (draft.blueName != null) els.blueNameInput.value = draft.blueName;
@@ -3981,6 +4365,7 @@ function restoreSetupDraft() {
   }
   updateQuestionModeHint();
   updateExplanationHint();
+  updateDifficultyHint();
   /* Rascunho de versão antiga pode ter os nomes padrão invertidos
      (revanche antiga trocava e o pagehide salvava): desfaz aqui. */
   if (isDefaultTeamPair(els.blueNameInput.value, els.redNameInput.value)) {
@@ -3990,15 +4375,37 @@ function restoreSetupDraft() {
 }
 
 function setupDraftPersistence() {
-  [els.topicInput, els.contentInput, els.gradeSelect, els.difficultySelect, els.countSelect,
+  [els.topicInput, els.contentInput, els.gradeSelect, els.countSelect,
    els.timeSelect, els.blueNameInput, els.redNameInput,
    els.modeDifferentInput, els.modeSameInput,
    els.explanationOffInput, els.explanationOnInput].filter(Boolean).forEach((field) => {
-    field.addEventListener('input', () => { saveSetupDraft(); updateQuestionModeHint(); updateExplanationHint(); });
-    field.addEventListener('change', () => { saveSetupDraft(); updateQuestionModeHint(); updateExplanationHint(); });
+    field.addEventListener('input', () => {
+      saveSetupDraft(); updateQuestionModeHint(); updateExplanationHint(); updateDifficultyHint();
+    });
+    field.addEventListener('change', () => {
+      saveSetupDraft(); updateQuestionModeHint(); updateExplanationHint(); updateDifficultyHint();
+    });
+  });
+  /* Chips de dificuldade: qualquer combinação, mínimo 1. Tentar
+     desmarcar o último mantém a marcação e avisa no local. */
+  difficultyInputs().forEach((entry) => {
+    entry[1].addEventListener('change', () => {
+      const marked = difficultyInputs().filter((other) => other[1].checked);
+      if (!marked.length) {
+        entry[1].checked = true;
+        updateDifficultyHint(
+          'Pelo menos um nível precisa ficar marcado — mantive “' +
+          DIFFICULTY_LABELS[entry[0]] + '”. Marque outro nível antes de desmarcar este.');
+        saveSetupDraft();
+        return;
+      }
+      updateDifficultyHint();
+      saveSetupDraft();
+    });
   });
   updateQuestionModeHint();
   updateExplanationHint();
+  updateDifficultyHint();
   window.addEventListener('pagehide', saveSetupDraft);
 }
 
@@ -4123,6 +4530,7 @@ async function generateGame(event) {
         content: cfg.content,
         grade: cfg.grade,
         difficulty: cfg.difficulty,
+        difficulties: cfg.difficulties,
         count: cfg.count,
         timePerRound: cfg.timePerRound
       }),
@@ -4159,6 +4567,9 @@ async function generateGame(event) {
       content: typeof data.content === 'string' ? data.content : cfg.content,
       grade: cfg.grade,
       difficulty: cfg.difficulty,
+      difficulties: normalizeDifficultyList(
+        Array.isArray(data.difficulties) && data.difficulties.length
+          ? data.difficulties : cfg.difficulties),
       questions: data.questions,
       sources: Array.isArray(data.sources) ? data.sources : []
     };
@@ -4195,6 +4606,7 @@ async function generateGame(event) {
       content: game.content,
       grade: game.grade,
       difficulty: game.difficulty,
+      difficulties: game.difficulties,
       sources: game.sources,
       notice: fallbackNotice,
       items: game.questions.map((question, index) =>
@@ -4291,7 +4703,11 @@ function refreshReviewChrome() {
     ' · mínimo de ' + REVIEW_MIN_QUESTIONS + ' aprovadas para jogar/salvar.' +
     (counts.pending
       ? ' As ' + counts.pending + ' não aprovada(s) ficam fora da partida.'
-      : ' Todas as questões restantes estão aprovadas.');
+      : ' Todas as questões restantes estão aprovadas.') +
+    (approvedValid
+      ? ' Mistura aprovada: ' +
+        difficultyCountsText(difficultyCountsOf(collected.questions, null)) + '.'
+      : '');
   // Iniciar/Salvar nunca ficam desabilitados em silêncio: clicáveis sempre,
   // o clique explica no rodapé o que falta (o resumo do topo fica longe).
   els.reviewStartBtn.disabled = false;
@@ -4397,14 +4813,23 @@ function markReviewItemEdited(item, card) {
   refreshReviewChrome();
 }
 
+function renderReviewMeta() {
+  if (!reviewDraft) return;
+  const activeItems = reviewDraft.items.filter((item) => !item.removed);
+  const mixCounts = difficultyCountsOf(activeItems, null);
+  els.reviewMeta.textContent = [reviewDraft.grade,
+    'Dificuldade: ' + difficultyMixLabel(reviewDraft.difficulties),
+    reviewDraft.items.length + ' questões geradas',
+    difficultyCountsText(mixCounts)
+      ? 'Mistura: ' + difficultyCountsText(mixCounts) : ''
+  ].filter(Boolean).join(' · ');
+}
+
 function renderMediationReview() {
   if (!reviewDraft) return;
   const title = lessonTitle(reviewDraft.topic, reviewDraft.content) || 'Lição gerada com IA';
   els.reviewTitle.textContent = 'Mediar as questões: ' + title;
-  const diffLabel = { facil: 'Fácil', media: 'Média', dificil: 'Difícil' }[reviewDraft.difficulty] ||
-    reviewDraft.difficulty;
-  els.reviewMeta.textContent = [reviewDraft.grade, diffLabel,
-    reviewDraft.items.length + ' questões geradas'].filter(Boolean).join(' · ');
+  renderReviewMeta();
   els.reviewNotice.hidden = !reviewDraft.notice;
   els.reviewNotice.textContent = reviewDraft.notice || '';
   setReviewStatus('');
@@ -4439,6 +4864,11 @@ function reviewItemCard(item, index) {
     categoryTag.textContent = 'Tipo de prática: ' + PEDAGOGICAL_CATEGORY_LABELS[item.category];
     head.appendChild(categoryTag);
   }
+  const levelTag = document.createElement('span');
+  const itemLevel = validDifficulty(item.difficulty) || 'media';
+  levelTag.className = 'review-tag review-tag-level-' + itemLevel;
+  levelTag.textContent = 'Nível: ' + DIFFICULTY_LABELS[itemLevel];
+  head.appendChild(levelTag);
   const badge = document.createElement('span');
   badge.className = 'review-approved-badge';
   badge.textContent = '✓ Aprovada';
@@ -4586,6 +5016,33 @@ function reviewItemCard(item, index) {
   explanationLabel.append(explanationSpan, explanationInput);
   li.appendChild(explanationLabel);
 
+  /* Nível da questão editável na mediação: trocar o nível é
+     editar — questão aprovada volta a precisar de aprovação. */
+  const levelRow = document.createElement('div');
+  levelRow.className = 'review-level-row';
+  const levelLabel = document.createElement('label');
+  levelLabel.textContent = 'Nível desta questão:';
+  const levelSelect = document.createElement('select');
+  levelSelect.className = 'review-level-select';
+  levelSelect.setAttribute('aria-label', 'Nível da questão ' + (index + 1));
+  DIFFICULTY_LEVELS.forEach((level) => {
+    const option = document.createElement('option');
+    option.value = level;
+    option.textContent = DIFFICULTY_LABELS[level];
+    levelSelect.appendChild(option);
+  });
+  levelSelect.value = itemLevel;
+  levelSelect.addEventListener('change', () => {
+    item.difficulty = levelSelect.value;
+    levelTag.className = 'review-tag review-tag-level-' + item.difficulty;
+    levelTag.textContent = 'Nível: ' + DIFFICULTY_LABELS[item.difficulty];
+    markReviewItemEdited(item, li);
+    renderReviewMeta();
+  });
+  levelLabel.appendChild(levelSelect);
+  levelRow.appendChild(levelLabel);
+  li.appendChild(levelRow);
+
   const errorLine = document.createElement('p');
   errorLine.className = 'status error review-item-error';
   errorLine.setAttribute('role', 'alert');
@@ -4674,14 +5131,25 @@ function approvedQuestionsOrWarn(minimum) {
   return collected.questions;
 }
 
+/* Níveis realmente presentes nas aprovadas (o professor pode ter
+   excluído/trocado níveis na mediação). */
+function approvedDifficultyLevels(questions) {
+  const present = new Set((questions || [])
+    .map((q) => validDifficulty(q.difficulty)).filter(Boolean));
+  const levels = DIFFICULTY_LEVELS.filter((level) => present.has(level));
+  return levels.length ? levels : normalizeDifficultyList(reviewDraft.difficulties);
+}
+
 function saveApprovedAsAiBank(questions) {
+  const difficulties = approvedDifficultyLevels(questions);
   return saveGame({
     id: reviewDraft.id,
     createdAt: reviewDraft.createdAt,
     topic: reviewDraft.topic,
     content: reviewDraft.content,
     grade: reviewDraft.grade,
-    difficulty: reviewDraft.difficulty,
+    difficulty: difficulties[0],
+    difficulties,
     questions,
     sources: reviewDraft.sources
   });
@@ -4700,7 +5168,8 @@ function startApprovedGame() {
     topic: draft.topic,
     content: draft.content,
     grade: draft.grade,
-    difficulty: draft.difficulty,
+    difficulty: approvedDifficultyLevels(questions)[0],
+    difficulties: approvedDifficultyLevels(questions),
     questions,
     sources: draft.sources,
     demo: false,
@@ -4937,7 +5406,11 @@ function startGame(game) {
   state.topic = game.topic || '';
   state.content = game.content || '';
   state.grade = game.grade || cfg.grade;
-  state.difficulty = game.difficulty || cfg.difficulty;
+  state.difficulties = normalizeDifficultyList(
+    Array.isArray(game.difficulties) && game.difficulties.length
+      ? game.difficulties
+      : (game.difficulty || cfg.difficulties));
+  state.difficulty = state.difficulties[0];
   state.demo = Boolean(game.demo);
   state.sourceLabel = game.sourceLabel || '';
   state.bankNotice = game.bankNotice || '';
@@ -4978,12 +5451,11 @@ function resetMatch() {
 function updateScoreboard() {
   normalizeTeamNames();
   els.gameTopic.textContent = lessonTitle(state.topic, state.content) || 'Partida';
-  const diffLabel = { facil: 'Fácil', media: 'Média', dificil: 'Difícil' }[state.difficulty] || state.difficulty;
   els.gameMeta.textContent = [
     state.topic ? 'Tema: ' + state.topic : '',
     state.content ? 'Conteúdo principal: ' + state.content : '',
     state.grade,
-    'Dificuldade: ' + diffLabel,
+    'Dificuldade: ' + difficultyMixLabel(state.difficulties),
     state.questionMode === 'mesma'
       ? 'Mesma pergunta para os dois times'
       : 'Perguntas diferentes por time',
@@ -5661,7 +6133,8 @@ function endGame() {
   if (state.demo) detail += ' Esta foi a partida de demonstração, com perguntas prontas.';
   const lessonParts = [
     state.topic ? 'Tema: ' + state.topic : '',
-    state.content ? 'Conteúdo principal: ' + state.content : ''
+    state.content ? 'Conteúdo principal: ' + state.content : '',
+    'Dificuldade: ' + difficultyMixLabel(state.difficulties)
   ].filter(Boolean);
   if (lessonParts.length) detail += ' ' + lessonParts.join(' · ') + '.';
   els.finalDetail.textContent = detail;
@@ -5697,6 +6170,13 @@ function renderReview() {
     statusEl.className = 'review-e';
     statusEl.textContent = status;
     li.append(question, answerEl, explanation, statusEl);
+    const level = validDifficulty(q.difficulty);
+    if (level) {
+      const levelEl = document.createElement('span');
+      levelEl.className = 'review-e review-category';
+      levelEl.textContent = 'Nível: ' + DIFFICULTY_LABELS[level] + '.';
+      li.appendChild(levelEl);
+    }
     // Categoria pedagógica só na revisão do professor e só quando a
     // pergunta gerada por IA a tiver; nunca durante a partida.
     const categoryLabel = PEDAGOGICAL_CATEGORY_LABELS[q.category];
@@ -6199,7 +6679,7 @@ function resetSetupFields() {
   els.topicInput.value = '';
   els.contentInput.value = '';
   els.gradeSelect.value = '4º ao 5º ano (9–11 anos)';
-  els.difficultySelect.value = 'media';
+  setDifficultyLevels(['media']);
   els.countSelect.value = '10';
   els.timeSelect.value = '30';
   els.blueNameInput.value = 'Time Azul';

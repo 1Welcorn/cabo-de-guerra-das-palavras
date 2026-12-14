@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="pt-BR" data-asset-version="v29-bonecos-vivos-1">
+<html lang="pt-BR" data-asset-version="v30-dificuldade-mesclavel-1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e o conteúdo principal e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
   <meta name="theme-color" content="#101c42">
   <title>Cabo de Guerra das Palavras</title>
-  <link rel="manifest" href="manifest.webmanifest?v=v29-bonecos-vivos-1">
-  <link rel="icon" href="icon.svg?v=v29-bonecos-vivos-1" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg?v=v29-bonecos-vivos-1">
-  <link rel="stylesheet" href="styles.css?v=v29-bonecos-vivos-1">
+  <link rel="manifest" href="manifest.webmanifest?v=v30-dificuldade-mesclavel-1">
+  <link rel="icon" href="icon.svg?v=v30-dificuldade-mesclavel-1" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg?v=v30-dificuldade-mesclavel-1">
+  <link rel="stylesheet" href="styles.css?v=v30-dificuldade-mesclavel-1">
   <script>
     /* Autocorreção de mistura de versões: se um service worker antigo
        entregar CSS de outra versão para este HTML (fundo claro com
        arena nova), limpa os caches uma única vez e recarrega. Só
        online, para nunca destruir o app shell offline. */
     (function () {
-      var expected = 'v29-bonecos-vivos-1';
+      var expected = 'v30-dificuldade-mesclavel-1';
       try {
         var loaded = getComputedStyle(document.documentElement)
           .getPropertyValue('--cabo-asset-version').trim();
@@ -202,14 +202,27 @@
               </select>
             </label>
 
-            <label class="field">
-              <span>Dificuldade</span>
-              <select id="difficultySelect" name="difficulty">
-                <option value="facil">Fácil</option>
-                <option value="media" selected>Média</option>
-                <option value="dificil">Difícil</option>
-              </select>
-            </label>
+            <fieldset class="field difficulty-field">
+              <legend>Dificuldade — pode mesclar</legend>
+              <div class="difficulty-options">
+                <label class="difficulty-chip">
+                  <input id="difficultyFacilInput" type="checkbox" name="difficulty" value="facil"
+                         aria-describedby="difficultyHint">
+                  <span>Fácil</span>
+                </label>
+                <label class="difficulty-chip">
+                  <input id="difficultyMediaInput" type="checkbox" name="difficulty" value="media" checked
+                         aria-describedby="difficultyHint">
+                  <span>Média</span>
+                </label>
+                <label class="difficulty-chip">
+                  <input id="difficultyDificilInput" type="checkbox" name="difficulty" value="dificil"
+                         aria-describedby="difficultyHint">
+                  <span>Difícil</span>
+                </label>
+              </div>
+              <p id="difficultyHint" class="field-help difficulty-hint" role="status" aria-live="polite"></p>
+            </fieldset>
 
             <label class="field">
               <span>Número de perguntas</span>
@@ -1504,7 +1517,7 @@
 
   <div id="confetti" class="confetti" aria-hidden="true"></div>
 
-  <script src="modelo-planilha.js?v=v29-bonecos-vivos-1" defer></script>
-  <script src="app.js?v=v29-bonecos-vivos-1" defer></script>
+  <script src="modelo-planilha.js?v=v30-dificuldade-mesclavel-1" defer></script>
+  <script src="app.js?v=v30-dificuldade-mesclavel-1" defer></script>
 </body>
 </html>

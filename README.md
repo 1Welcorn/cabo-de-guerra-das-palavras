@@ -6,7 +6,7 @@ Não precisa instalar nada para os alunos: é só abrir o link público do deplo
 
 ## Como jogar
 
-1. Na tela inicial, o professor escreve o **tema da atividade** e o **conteúdo principal** (veja a diferença logo abaixo), escolhe turma/faixa etária, dificuldade, número de perguntas, tempo por rodada e os nomes dos times. As ideias rápidas preenchem o tema sem apagar o conteúdo.
+1. Na tela inicial, o professor escreve o **tema da atividade** e o **conteúdo principal** (veja a diferença logo abaixo), escolhe turma/faixa etária, **dificuldade (pode mesclar os níveis — veja abaixo)**, número de perguntas, tempo por rodada e os nomes dos times. As ideias rápidas preenchem o tema sem apagar o conteúdo.
 2. Ao clicar em **“Gerar partida com IA”**, o servidor busca fontes sobre o tema e o conteúdo (se houver chave de busca configurada — veja abaixo) e gera as perguntas no nível da turma. **A partida não começa sozinha:** abre a tela de **mediação do professor** (veja logo abaixo).
 3. Na mediação, aprove as questões boas e clique em **“Aprovar e iniciar o jogo”** — só então a partida começa, com exatamente as questões aprovadas/editadas, na ordem revisada.
 
@@ -24,7 +24,7 @@ A atividade é **personal**: cada professor tem seu espaço próprio. No topo da
 
 Depois de gerar, o jogo mostra **todas as questões na ordem progressiva**, com enunciado, alternativas (a correta marcada), explicação e o tipo de prática de cada uma. A partida ainda não começou — os alunos não veem nada. O professor pode:
 
-- **Editar** enunciado, textos das alternativas e explicação; **trocar qual alternativa é a correta**; adicionar/remover alternativa (2 a 4); **excluir** uma questão (com restaurar).
+- **Editar** enunciado, textos das alternativas e explicação; **trocar qual alternativa é a correta**; **trocar o nível (Fácil/Média/Difícil) de cada questão** — cada cartão mostra o selo do nível e o resumo da mistura aprovada; adicionar/remover alternativa (2 a 4); **excluir** uma questão (com restaurar).
 - **Aprovar questão a questão** ou **“Aprovar todas as válidas”**. Aprovar exige enunciado preenchido, alternativas preenchidas e distintas e correta marcada; editar uma questão já aprovada desaprova ela até aprovar de novo. É preciso **pelo menos 4 aprovadas** para jogar/salvar — questões não aprovadas ou excluídas ficam de fora.
 - **“Aprovar e iniciar o jogo”** começa a partida com as aprovadas; **“Salvar aprovadas sem jogar”** guarda no banco offline para depois (o rodapé da revisão mostra quantas aprovadas há/quantas faltam para o mínimo de 4, confirma “Salvo ✓” junto aos botões e avisa se a seleção mudar depois de salvar); **“Descartar e voltar”** apaga a revisão (com confirmação). As aprovadas salvas aparecem no banco offline com origem “Gerado com IA”, na ordem revisada, para rejogar sem chamar a IA.
 - A revisão em andamento fica **guardada neste aparelho**: recarregar a página ou fechar a aba reabre a mediação de onde parou, sem gerar de novo nem gastar cota.
@@ -37,6 +37,14 @@ Depois de gerar, o jogo mostra **todas as questões na ordem progressiva**, com 
 - **“Adicionar ao banco atual”** — mescla as aprovadas num banco local editável deste aparelho (arquivo enviado ou planilha não conectada), sem duplicar enunciados idênticos e respeitando o limite de 200 perguntas por banco. Isso muda só a cópia local.
 
 **Limite honesto de escrita no Google Sheets:** o jogo lê a planilha pelo link compartilhado (“qualquer pessoa com o link”, Leitor), **sem login no Google** — por isso ele **não escreve direto** na planilha. Escrever direto exigiria o professor autorizar o acesso à conta Google (OAuth) num projeto Google Cloud próprio; o caminho entregue é colar as linhas copiadas (um Ctrl+V), sem pedir senha de ninguém.
+
+### Dificuldade mesclável (Fácil + Média + Difícil)
+
+Na configuração da partida, a dificuldade são **três chips marcáveis — Fácil, Média e Difícil** — em qualquer combinação: só fáceis, **fáceis e médias**, os **três níveis ao mesmo tempo**, ou qualquer outra mistura (pelo menos um nível sempre marcado; tentar desmarcar o último mantém a marcação e avisa no local). A linha abaixo dos chips mostra na hora a mistura resultante para a quantidade escolhida — ex.: 12 perguntas com Fácil+Média = **6 fáceis + 6 médias**; 10 perguntas nos três níveis = **4 fáceis + 3 médias + 3 difíceis** (quantidades equilibradas, resto para os níveis mais fáceis). A escolha fica salva no perfil do professor.
+
+- **Com IA:** a geração pede as quantidades exatas de cada nível marcado. O nível muda a **demanda cognitiva, os distratores e a autonomia** exigida para a turma — não é só texto mais longo: fácil é reconhecimento/compreensão direta com pistas generosas; média pede relacionar pistas e comparar alternativas plausíveis; difícil pede inferência/transferência com distratores fortes, mas justa. A partida **começa mais leve e endurece aos poucos**, sem blocos rígidos, convivendo com a arquitetura pedagógica (35/25/15/15/10). Cada questão carrega seu nível; o controle de qualidade confere a mistura e o reparo único corrige se ela fugir muito do pedido. Na mediação, cada questão mostra o selo do nível e o professor pode trocar o nível dela (volta a precisar aprovar, como editar).
+- **Banco offline/demo/planilha:** ao jogar, a partida é montada respeitando os níveis marcados, usando o nível de cada pergunta (na planilha, a coluna **Dificuldade** de cada linha; bancos antigos sem nível por pergunta herdam o nível do banco), com distribuição equilibrada e progressão leve→difícil. Se o banco não tiver perguntas suficientes nos níveis marcados, o jogo **avisa na tela quantas há** e só completa com os demais níveis deixando isso explícito — nunca em silêncio. Os bancos prontos já têm níveis por pergunta, então a mistura funciona na demonstração. A lista de bancos mostra quantas perguntas há de cada nível.
+- **Justiça entre times:** no modo perguntas diferentes, o pareamento prefere **o mesmo nível** nos dois lados. O cabeçalho da partida e a revisão final mostram a mistura (ex.: “Dificuldade: Fácil + Média”), e a revanche mantém a mesma mistura.
 
 ### Tema x conteúdo principal
 

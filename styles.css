@@ -1265,7 +1265,7 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
   /* marcador lido pela autocorreção do index.html: precisa ser
      igual à versão (?v=) dos assets e ao CACHE_VERSION do sw.js */
-  --cabo-asset-version: v29-bonecos-vivos-1;
+  --cabo-asset-version: v30-dificuldade-mesclavel-1;
 }
 
 body {
@@ -2814,4 +2814,64 @@ button.quick-nav-chip { font: inherit; cursor: pointer; }
   #gameScreen .arena[data-state="final"][data-side="red"] .tug-team-blue .player {
     animation: none !important;
   }
+}
+
+/* ============================================================
+   v30 — dificuldade mesclável: chips Fácil/Média/Difícil
+   marcáveis em qualquer combinação (mínimo 1), selo de nível
+   na mediação e seletor de nível por questão.
+   ============================================================ */
+.difficulty-field {
+  border: 0; padding: 0; margin: 0; min-width: 0;
+}
+.difficulty-field legend {
+  font-weight: 700; color: var(--ink); padding: 0; margin-bottom: 8px;
+}
+.difficulty-options {
+  display: flex; flex-wrap: wrap; gap: 10px;
+}
+.difficulty-chip {
+  display: inline-flex; align-items: center; gap: 10px;
+  min-height: 52px; padding: 10px 18px;
+  border: 2px solid var(--border); border-radius: 999px;
+  background: rgba(16, 28, 66, 0.6); color: var(--muted);
+  font-weight: 800; font-size: 1.02rem; cursor: pointer;
+  user-select: none;
+}
+.difficulty-chip input {
+  width: 24px; height: 24px; flex: none;
+  accent-color: var(--gold); cursor: pointer;
+}
+.difficulty-chip:has(input:checked) {
+  border-color: var(--gold); background: rgba(245, 179, 1, 0.14);
+  color: #ffffff; box-shadow: 0 0 0 2px rgba(245, 179, 1, 0.35);
+}
+.difficulty-chip:focus-within {
+  outline: 3px solid var(--gold); outline-offset: 2px;
+}
+.difficulty-hint { margin: 10px 2px 0; }
+.difficulty-hint.warn { color: #ffd166; font-weight: 700; }
+
+/* selo de nível na mediação, cor por nível */
+.review-tag-level-facil {
+  border-color: #2fbf71; color: #b8f4d2; background: rgba(47, 191, 113, 0.14);
+}
+.review-tag-level-media {
+  border-color: var(--gold); color: #ffe9a8; background: rgba(245, 179, 1, 0.12);
+}
+.review-tag-level-dificil {
+  border-color: #ff7a6b; color: #ffd2cc; background: rgba(224, 52, 44, 0.16);
+}
+.review-level-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  margin: 4px 0 12px;
+}
+.review-level-row label { font-weight: 700; color: var(--ink); }
+.review-level-select {
+  min-height: 48px; padding: 8px 14px; font: inherit; font-weight: 700;
+  border-radius: 12px; border: 2px solid var(--border);
+  background: rgba(16, 28, 66, 0.85); color: #ffffff; cursor: pointer;
+}
+.review-level-select:focus-visible {
+  outline: 3px solid var(--gold); outline-offset: 2px;
 }
