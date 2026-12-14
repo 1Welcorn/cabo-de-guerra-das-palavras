@@ -1265,7 +1265,7 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
   /* marcador lido pela autocorreção do index.html: precisa ser
      igual à versão (?v=) dos assets e ao CACHE_VERSION do sw.js */
-  --cabo-asset-version: v27-arena-cartoon-1;
+  --cabo-asset-version: v28-explicacao-opcional-1;
 }
 
 body {
@@ -2375,4 +2375,36 @@ button.quick-nav-chip { font: inherit; cursor: pointer; }
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* =====================================================================
+   Explicação entre rodadas (v28): padrão DESLIGADA — jogo dinâmico,
+   sem faixa, avanço automático. Ligada (opção do professor), a faixa
+   não pode espremer as alternativas como na captura dele: a arena
+   encolhe bem mais, a faixa tem teto de altura com rolagem interna
+   e os painéis mantêm fonte legível.
+   ===================================================================== */
+#gameScreen.has-explanation .arena { height: clamp(72px, 10dvh, 112px); }
+#gameScreen .explanation {
+  max-height: 27dvh;
+  overflow: hidden;
+}
+#gameScreen .explanation-body {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  max-height: 100%;
+  padding-right: 4px;
+}
+#gameScreen .explanation-side { max-height: 7.5em; }
+@media (max-height: 820px) and (min-width: 721px) {
+  #gameScreen.has-explanation .arena { height: clamp(62px, 9dvh, 88px); }
+  #gameScreen .explanation { max-height: 25dvh; }
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  #gameScreen.has-explanation .arena { height: 44px; }
+  #gameScreen .explanation { max-height: 24dvh; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #gameScreen.has-explanation .arena { height: 36px; }
+  #gameScreen .explanation { max-height: 30dvh; }
 }

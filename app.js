@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v27-arena-cartoon-1';
+const CABO_ASSET_VERSION = 'v28-explicacao-opcional-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -542,6 +542,8 @@ const els = {
   blueNameInput: $('blueNameInput'), redNameInput: $('redNameInput'),
   modeDifferentInput: $('modeDifferentInput'), modeSameInput: $('modeSameInput'),
   questionModeHint: $('questionModeHint'),
+  explanationOffInput: $('explanationOffInput'), explanationOnInput: $('explanationOnInput'),
+  explanationHint: $('explanationHint'),
   generateBtn: $('generateBtn'), generateBtnText: $('generateBtnText'),
   setupStatus: $('setupStatus'), demoOffer: $('demoOffer'), demoOfferText: $('demoOfferText'), demoBtn: $('demoBtn'),
   aiConfigNotice: $('aiConfigNotice'), aiAlertTitle: $('aiAlertTitle'), aiAlertSteps: $('aiAlertSteps'),
@@ -597,7 +599,7 @@ const els = {
 
 const state = {
   topic: '', content: '', grade: '', difficulty: 'media', demo: false, sourceLabel: '', bankNotice: '',
-  questions: [], sources: [], questionMode: 'diferentes', rounds: [],
+  questions: [], sources: [], questionMode: 'diferentes', explanationBetweenRounds: false, rounds: [],
   teamNames: { blue: 'Time Azul', red: 'Time Vermelho' },
   timePerRound: 30,
   index: 0,
@@ -609,7 +611,8 @@ const state = {
   wrongBySide: { blue: new Set(), red: new Set() },
   lockUntil: { blue: 0, red: 0 },
   results: [], // por rodada: { winner: 'blue'|'red'|null, reason: string }
-  timerId: null, lockId: null
+  timerId: null, lockId: null,
+  advanceTimerId: null, advanceDeadline: 0, advanceRemainingMs: 0
 };
 
 /* ---------------- utilidades ---------------- */
@@ -828,7 +831,9 @@ function sanitizeSetupDraft(raw, options) {
     blueName: text(draft.blueName, 30),
     redName: text(draft.redName, 30),
     questionMode: draft.questionMode === 'mesma' || draft.questionMode === 'diferentes'
-      ? draft.questionMode : null
+      ? draft.questionMode : null,
+    explanationBetweenRounds: typeof draft.explanationBetweenRounds === 'boolean'
+      ? draft.explanationBetweenRounds : null
   };
 }
 
@@ -3890,7 +3895,8 @@ function readSetup() {
     timePerRound: Number(els.timeSelect.value),
     blueName: names.blueName,
     redName: names.redName,
-    questionMode: els.modeSameInput && els.modeSameInput.checked ? 'mesma' : 'diferentes'
+    questionMode: els.modeSameInput && els.modeSameInput.checked ? 'mesma' : 'diferentes',
+    explanationBetweenRounds: Boolean(els.explanationOnInput && els.explanationOnInput.checked)
   };
 }
 
@@ -3905,6 +3911,16 @@ function updateQuestionModeHint() {
       : 'perguntas diferentes por time. ') +
     questionRoundsSummary(cfg.count, cfg.questionMode) +
     ' Vale para IA, banco offline e demonstração, e fica salvo no seu perfil.';
+}
+
+/* A escolha da explicação responde no local, como o modo de
+   pergunta: padrão desligada (jogo dinâmico), ligada só se o
+   professor quiser parar e ler com a turma a cada rodada. */
+function updateExplanationHint() {
+  if (!els.explanationHint) return;
+  els.explanationHint.textContent = readSetup().explanationBetweenRounds
+    ? 'Explicação ligada: a faixa aparece ao fim de cada rodada e você clica em “Próxima rodada”. Fica salvo no seu perfil.'
+    : 'Explicação desligada: a partida avança sozinha após o acerto. As explicações continuam na mediação e na revisão final. Fica salvo no seu perfil.';
 }
 
 /* ---------------- rascunho da configuração ----------------
@@ -3927,7 +3943,8 @@ function saveSetupDraft() {
       timePerRound: els.timeSelect.value,
       blueName: els.blueNameInput.value,
       redName: els.redNameInput.value,
-      questionMode: readSetup().questionMode
+      questionMode: readSetup().questionMode,
+      explanationBetweenRounds: readSetup().explanationBetweenRounds
     }));
   } catch (e) { /* armazenamento cheio/bloqueado: o jogo continua */ }
 }
@@ -3957,7 +3974,13 @@ function restoreSetupDraft() {
     els.modeSameInput.checked = draft.questionMode === 'mesma';
     els.modeDifferentInput.checked = draft.questionMode !== 'mesma';
   }
+  if (typeof draft.explanationBetweenRounds === 'boolean' &&
+      els.explanationOnInput && els.explanationOffInput) {
+    els.explanationOnInput.checked = draft.explanationBetweenRounds;
+    els.explanationOffInput.checked = !draft.explanationBetweenRounds;
+  }
   updateQuestionModeHint();
+  updateExplanationHint();
   /* Rascunho de versão antiga pode ter os nomes padrão invertidos
      (revanche antiga trocava e o pagehide salvava): desfaz aqui. */
   if (isDefaultTeamPair(els.blueNameInput.value, els.redNameInput.value)) {
@@ -3969,11 +3992,13 @@ function restoreSetupDraft() {
 function setupDraftPersistence() {
   [els.topicInput, els.contentInput, els.gradeSelect, els.difficultySelect, els.countSelect,
    els.timeSelect, els.blueNameInput, els.redNameInput,
-   els.modeDifferentInput, els.modeSameInput].filter(Boolean).forEach((field) => {
-    field.addEventListener('input', () => { saveSetupDraft(); updateQuestionModeHint(); });
-    field.addEventListener('change', () => { saveSetupDraft(); updateQuestionModeHint(); });
+   els.modeDifferentInput, els.modeSameInput,
+   els.explanationOffInput, els.explanationOnInput].filter(Boolean).forEach((field) => {
+    field.addEventListener('input', () => { saveSetupDraft(); updateQuestionModeHint(); updateExplanationHint(); });
+    field.addEventListener('change', () => { saveSetupDraft(); updateQuestionModeHint(); updateExplanationHint(); });
   });
   updateQuestionModeHint();
+  updateExplanationHint();
   window.addEventListener('pagehide', saveSetupDraft);
 }
 
@@ -4547,7 +4572,7 @@ function reviewItemCard(item, index) {
   const explanationLabel = document.createElement('label');
   explanationLabel.className = 'field';
   const explanationSpan = document.createElement('span');
-  explanationSpan.textContent = 'Explicação (mostrada depois da rodada)';
+  explanationSpan.textContent = 'Explicação (revisão final; entre rodadas só se a opção estiver ligada)';
   const explanationInput = document.createElement('textarea');
   explanationInput.className = 'review-textarea';
   explanationInput.rows = 2;
@@ -4918,6 +4943,8 @@ function startGame(game) {
   state.bankNotice = game.bankNotice || '';
   state.questions = game.questions;
   state.questionMode = normalizeQuestionMode(game.questionMode || cfg.questionMode);
+  state.explanationBetweenRounds = typeof game.explanationBetweenRounds === 'boolean'
+    ? game.explanationBetweenRounds : cfg.explanationBetweenRounds;
   state.rounds = buildQuestionRounds(state.questions, state.questionMode);
   state.sources = game.sources || [];
   state.teamNames = isDefaultTeamPair(cfg.blueName, cfg.redName)
@@ -4939,6 +4966,7 @@ function resetMatch() {
   state.paused = false;
   state.endedEarly = false;
   state.results = state.rounds.map(() => null);
+  clearAutoAdvance();
   els.pauseOverlay.hidden = true;
   els.gameScreen.classList.remove('is-paused');
   els.pauseBtn.textContent = 'Pausar';
@@ -5308,8 +5336,29 @@ function finishRound(winner, reason, message) {
   revealCorrect();
   updateScoreboard();
   updateTimer();
+  state.matchOver = Math.abs(state.rope) >= ROPE_LIMIT || state.index >= state.rounds.length - 1;
 
   const round = currentRound();
+  if (!state.explanationBetweenRounds) {
+    /* Jogo dinâmico (padrão): sem faixa de explicação. Só o
+       retorno rápido — quem acertou, ✓/✕ nas alternativas e a
+       animação da arena — e a próxima rodada entra sozinha.
+       As explicações continuam na mediação e na revisão final. */
+    if (message) els.roundResult.textContent = message;
+    else if (reason === 'timeout') {
+      els.roundResult.textContent = round.shared
+        ? 'O tempo acabou! A resposta certa era: ' + round.blue.options[round.blue.correctIndex]
+        : 'O tempo acabou sem acerto.';
+    } else if (reason === 'skip') {
+      els.roundResult.textContent = round.shared
+        ? 'Pergunta pulada. A resposta certa era: ' + round.blue.options[round.blue.correctIndex]
+        : 'Rodada pulada.';
+    }
+    els.explanationBox.hidden = true;
+    els.gameScreen.classList.remove('has-explanation');
+    scheduleAutoAdvance();
+    return;
+  }
   if (round.shared) {
     const q = round.blue;
     const correctText = q.options[q.correctIndex];
@@ -5355,9 +5404,40 @@ function finishRound(winner, reason, message) {
      para pergunta/alternativas continuarem cabendo inteiras. */
   fitRoundCards();
 
-  state.matchOver = Math.abs(state.rope) >= ROPE_LIMIT || state.index >= state.rounds.length - 1;
   els.nextBtn.textContent = state.matchOver ? 'Ver o resultado' : 'Próxima rodada';
   els.nextBtn.focus({ preventScroll: true });
+}
+
+/* Avanço automático sem explicação entre rodadas: ~1,8s de
+   retorno rápido (acerto, ✓/✕, arena) e a próxima rodada entra
+   sozinha; no fim, direto para a tela final. Pausar congela a
+   contagem; encerrar cancela. */
+const AUTO_ADVANCE_MS = 1800;
+
+function clearAutoAdvance() {
+  if (state.advanceTimerId) clearTimeout(state.advanceTimerId);
+  state.advanceTimerId = null;
+  state.advanceDeadline = 0;
+  state.advanceRemainingMs = 0;
+}
+
+function scheduleAutoAdvance(delayMs) {
+  clearAutoAdvance();
+  const delay = typeof delayMs === 'number' ? delayMs : AUTO_ADVANCE_MS;
+  state.advanceRemainingMs = delay;
+  if (state.paused) return; // a contagem começa ao continuar
+  state.advanceDeadline = Date.now() + delay;
+  state.advanceTimerId = setTimeout(advanceAfterRound, delay);
+}
+
+function advanceAfterRound() {
+  state.advanceTimerId = null;
+  state.advanceDeadline = 0;
+  state.advanceRemainingMs = 0;
+  if (els.gameScreen.hidden || !state.roundOver || state.paused) return;
+  if (state.matchOver) { endGame(); return; }
+  state.index += 1;
+  renderRound();
 }
 
 function stopTimers() {
@@ -5365,6 +5445,7 @@ function stopTimers() {
   if (state.lockId) clearInterval(state.lockId);
   state.timerId = null;
   state.lockId = null;
+  clearAutoAdvance();
 }
 
 /* ---------------- controles do professor ---------------- */
@@ -5375,6 +5456,17 @@ function togglePause(force) {
   els.pauseOverlay.hidden = !state.paused;
   els.gameScreen.classList.toggle('is-paused', state.paused);
   els.pauseBtn.textContent = state.paused ? 'Continuar' : 'Pausar';
+  if (state.paused && state.advanceTimerId) {
+    /* congela o avanço automático guardando o tempo restante */
+    state.advanceRemainingMs = Math.max(0, state.advanceDeadline - Date.now());
+    clearTimeout(state.advanceTimerId);
+    state.advanceTimerId = null;
+    state.advanceDeadline = 0;
+  } else if (!state.paused && state.roundOver &&
+             !state.explanationBetweenRounds && state.advanceRemainingMs > 0 &&
+             !state.advanceTimerId) {
+    scheduleAutoAdvance(state.advanceRemainingMs);
+  }
   if (state.paused) {
     els.resumeBtn.focus({ preventScroll: true });
   } else if (wasPaused && !els.gameScreen.hidden) {
@@ -5396,6 +5488,7 @@ els.endBtn.addEventListener('click', () => {
   endGame();
 });
 els.nextBtn.addEventListener('click', () => {
+  clearAutoAdvance();
   if (state.matchOver) { endGame(); return; }
   state.index += 1;
   renderRound();
@@ -5447,9 +5540,10 @@ function endGame() {
 
 function renderReview() {
   const title = lessonTitle(state.topic, state.content);
-  els.reviewLead.textContent = title
-    ? 'Revisão de “' + title + '”: passem pelas perguntas juntos — é aqui que o conteúdo fixa.'
-    : 'Passem pelas perguntas juntos: é aqui que o conteúdo fixa.';
+  els.reviewLead.textContent = (title
+    ? 'Revisão de “' + title + '”: '
+    : '') +
+    'aqui estão as explicações de cada pergunta — passem por elas juntos se quiserem, é aqui que o conteúdo fixa.';
   els.reviewList.innerHTML = '';
   const appendReviewItem = (q, status) => {
     const li = document.createElement('li');
