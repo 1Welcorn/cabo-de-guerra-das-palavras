@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v28-explicacao-opcional-1';
+const CABO_ASSET_VERSION = 'v29-bonecos-vivos-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -5001,11 +5001,17 @@ function updateScoreboard() {
   els.redStreak.textContent = state.streaks.red >= 2 ? 'Sequência: ' + state.streaks.red : '';
 }
 
-/* ---- arena visual (v27): só apresentação, nenhuma regra ----
+/* ---- arena visual (v27 + bonecos vivos v29): só apresentação ----
    A posição real da corda (state.rope) é a fonte única: dela saem
    o deslocamento de corda/lenço/equipes (--rope-x), o empate, a
    liderança e a proximidade da vitória. Os estados (espera, tração,
-   perda de terreno, tropeço, fim) só trocam expressões/animações. */
+   perda de terreno, tropeço, fim) só trocam expressões/animações.
+   Na v29 cada boneco ganha variação sorteada (atraso/amplitude da
+   puxada, respiração, piscada, poeira), gestos ociosos raros na
+   espera, escorregão ocasional de quem perde terreno, expressão
+   variante (dentes cerrados ou bochecha inflada), alívio breve de
+   quem puxou e a comemoração de fim de partida dentro da arena.
+   Aleatoriedade real com limites seguros; nenhuma regra muda. */
 function arenaStateFor(rope, limit) {
   const clamped = Math.max(-limit, Math.min(limit, rope));
   return {
@@ -5017,20 +5023,151 @@ function arenaStateFor(rope, limit) {
   };
 }
 
+/* Variação de um boneco: função pura de rand() em [0,1), sempre
+   dentro dos limites seguros (testável rodando muitas vezes). */
+function arenaVariation(rand) {
+  const r = typeof rand === 'function' ? rand : Math.random;
+  return {
+    pullDelayMs: Math.round(r() * 140),          // 0–140ms: nunca puxam juntos
+    amplitude: 0.82 + r() * 0.42,                // 0.82–1.24
+    breathDurS: 2.5 + r() * 1.1,                 // 2.5–3.6s dessincronizado
+    blinkDelayS: r() * 4.5,                      // 0–4.5s
+    blinkDurS: 3.8 + r() * 2.6,                  // 3.8–6.4s entre piscadas
+    dustDelayMs: Math.round(r() * 160),          // 0–160ms
+    dustScale: 0.75 + r() * 0.7                  // 0.75–1.45
+  };
+}
+
+const ARENA_IDLE_GESTURES = ['gesture-look', 'gesture-cap', 'gesture-shake', 'gesture-breath', 'gesture-cheer'];
+/* Sorteio do gesto ocioso: índice do boneco, gesto e espera até o
+   próximo (4–9s: raro o bastante para não distrair da pergunta). */
+function arenaIdlePick(rand, playerCount) {
+  const r = typeof rand === 'function' ? rand : Math.random;
+  const count = Math.max(1, playerCount || 6);
+  return {
+    playerIndex: Math.min(count - 1, Math.floor(r() * count)),
+    gesture: ARENA_IDLE_GESTURES[Math.min(ARENA_IDLE_GESTURES.length - 1, Math.floor(r() * ARENA_IDLE_GESTURES.length))],
+    nextDelayMs: Math.round(4000 + r() * 5000),
+    crowdWave: r() < 0.3
+  };
+}
+
+function arenaPlayers() {
+  return els.arena ? Array.from(els.arena.querySelectorAll('.player')) : [];
+}
+
+function applyArenaVariation() {
+  arenaPlayers().forEach((player) => {
+    const v = arenaVariation();
+    player.style.setProperty('--pd', v.pullDelayMs + 'ms');
+    player.style.setProperty('--amp', v.amplitude.toFixed(3));
+    player.style.setProperty('--breath-dur', v.breathDurS.toFixed(2) + 's');
+    player.style.setProperty('--blink-d', v.blinkDelayS.toFixed(2) + 's');
+    player.style.setProperty('--blink-dur', v.blinkDurS.toFixed(2) + 's');
+    player.style.setProperty('--dust-d', v.dustDelayMs + 'ms');
+    player.style.setProperty('--dust-s', v.dustScale.toFixed(3));
+  });
+}
+
+let arenaIdleTimer = null;
+let arenaGestureTimer = null;
+function clearArenaIdle() {
+  if (arenaIdleTimer) clearTimeout(arenaIdleTimer);
+  arenaIdleTimer = null;
+  if (arenaGestureTimer) clearTimeout(arenaGestureTimer);
+  arenaGestureTimer = null;
+  arenaPlayers().forEach((p) => p.classList.remove(...ARENA_IDLE_GESTURES));
+  const crowd = els.arena && els.arena.querySelector('.crowd');
+  if (crowd) crowd.classList.remove('crowd-wave');
+}
+/* Gestos ociosos: só na espera, sem pausa, partida em andamento e
+   tela do jogo visível — nunca durante tração/fim nem distraindo. */
+function scheduleArenaIdle() {
+  if (!els.arena || arenaIdleTimer) return;
+  const pick = arenaIdlePick(Math.random, arenaPlayers().length || 6);
+  arenaIdleTimer = setTimeout(() => {
+    arenaIdleTimer = null;
+    const canGesture = els.arena.dataset.state === 'idle' && !state.paused &&
+      !state.matchOver && !els.gameScreen.hidden &&
+      (typeof document === 'undefined' || !document.hidden);
+    if (canGesture) {
+      const players = arenaPlayers();
+      const player = players[pick.playerIndex];
+      if (player) {
+        player.classList.add(pick.gesture);
+        arenaGestureTimer = setTimeout(() => {
+          arenaGestureTimer = null;
+          player.classList.remove(pick.gesture);
+        }, 1900);
+      }
+      if (pick.crowdWave) {
+        const crowd = els.arena.querySelector('.crowd');
+        if (crowd) {
+          crowd.classList.add('crowd-wave');
+          setTimeout(() => crowd.classList.remove('crowd-wave'), 1700);
+        }
+      }
+    }
+    if (els.arena.dataset.state === 'idle') scheduleArenaIdle();
+  }, pick.nextDelayMs);
+}
+
 let arenaMomentTimer = null;
+let arenaReliefTimer = null;
 function setArenaMoment(moment, side) {
   if (!els.arena) return;
   if (arenaMomentTimer) clearTimeout(arenaMomentTimer);
   arenaMomentTimer = null;
+  if (arenaReliefTimer) clearTimeout(arenaReliefTimer);
+  arenaReliefTimer = null;
+  delete els.arena.dataset.relief;
+  /* Nova rodada/partida: variação nova para cada boneco (na espera
+     inicial, só aplica se ainda não houver variação, para a
+     respiração não reiniciar a cada retorno à espera). */
+  if (moment === 'pull' || moment === 'final') applyArenaVariation();
+  else if (moment === 'idle') {
+    const first = arenaPlayers()[0];
+    if (first && !first.style.getPropertyValue('--pd')) applyArenaVariation();
+  }
+  if (moment === 'pull') {
+    /* expressão variante sorteada + escorregão ocasional de um
+       boneco do time que perdeu terreno */
+    els.arena.dataset.faceVariant = Math.random() < 0.45 ? 'puff' : 'teeth';
+    arenaPlayers().forEach((p) => p.classList.remove('slipping'));
+    if (side && Math.random() < 0.38) {
+      const losers = Array.from(els.arena.querySelectorAll(
+        side === 'blue' ? '.tug-team-red .player' : '.tug-team-blue .player'));
+      if (losers.length) {
+        losers[Math.floor(Math.random() * losers.length)].classList.add('slipping');
+      }
+    }
+  } else if (moment === 'idle') {
+    els.arena.dataset.faceVariant = Math.random() < 0.4 ? 'puff' : 'teeth';
+  }
   els.arena.dataset.state = moment;
   if (side) els.arena.dataset.side = side;
   else delete els.arena.dataset.side;
+  if (moment === 'idle') {
+    scheduleArenaIdle();
+  } else {
+    clearArenaIdle();
+  }
   if (moment !== 'idle' && moment !== 'final') {
     arenaMomentTimer = setTimeout(() => {
       arenaMomentTimer = null;
       if (state.paused) { setArenaMoment(moment, side); return; }
       els.arena.dataset.state = 'idle';
       delete els.arena.dataset.side;
+      arenaPlayers().forEach((p) => p.classList.remove('slipping'));
+      /* alívio breve de quem acabou de puxar, metade das vezes */
+      if (moment === 'pull' && side && Math.random() < 0.5) {
+        els.arena.dataset.relief = side;
+        arenaReliefTimer = setTimeout(() => {
+          arenaReliefTimer = null;
+          delete els.arena.dataset.relief;
+        }, 750);
+      }
+      scheduleArenaIdle();
     }, 980);
   }
 }
