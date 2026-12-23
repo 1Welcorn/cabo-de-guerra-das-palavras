@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="pt-BR" data-asset-version="v31-pacotes-personagens-1">
+<html lang="pt-BR" data-asset-version="v32-engajamento-sala-1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e o conteúdo principal e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
   <meta name="theme-color" content="#101c42">
   <title>Cabo de Guerra das Palavras</title>
-  <link rel="manifest" href="manifest.webmanifest?v=v31-pacotes-personagens-1">
-  <link rel="icon" href="icon.svg?v=v31-pacotes-personagens-1" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg?v=v31-pacotes-personagens-1">
-  <link rel="stylesheet" href="styles.css?v=v31-pacotes-personagens-1">
+  <link rel="manifest" href="manifest.webmanifest?v=v32-engajamento-sala-1">
+  <link rel="icon" href="icon.svg?v=v32-engajamento-sala-1" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg?v=v32-engajamento-sala-1">
+  <link rel="stylesheet" href="styles.css?v=v32-engajamento-sala-1">
   <script>
     /* Autocorreção de mistura de versões: se um service worker antigo
        entregar CSS de outra versão para este HTML (fundo claro com
        arena nova), limpa os caches uma única vez e recarrega. Só
        online, para nunca destruir o app shell offline. */
     (function () {
-      var expected = 'v31-pacotes-personagens-1';
+      var expected = 'v32-engajamento-sala-1';
       try {
         var loaded = getComputedStyle(document.documentElement)
           .getPropertyValue('--cabo-asset-version').trim();
@@ -359,6 +359,15 @@
             </div>
           </fieldset>
 
+          <div id="accessCodeWrap" class="field access-code-wrap" hidden>
+            <label class="field">
+              <span>Código do professor (exigido neste site para usar a IA)</span>
+              <input id="accessCodeInput" name="accessCode" type="password" maxlength="120"
+                     autocomplete="off" placeholder="Digite o código configurado pelo dono do site">
+            </label>
+            <p class="field-help">O código fica salvo só neste aparelho, dentro do seu perfil. Os bancos offline e planilhas funcionam sem código.</p>
+          </div>
+
           <button id="generateBtn" class="primary-btn" type="submit">
             <span id="generateBtnText">Gerar partida com IA</span>
           </button>
@@ -595,7 +604,9 @@
           <p id="gameMeta" class="game-meta"></p>
         </div>
         <div class="teacher-controls" aria-label="Controles do professor">
-          <button id="pauseBtn" class="ghost-btn" type="button">Pausar</button>
+          <button id="speakBtn" class="ghost-btn" type="button" title="Ler pergunta em voz alta (atalho: V)">Ler pergunta</button>
+          <button id="fullscreenBtn" class="ghost-btn" type="button" title="Alternar tela cheia para o projetor (atalho: T)">Tela cheia</button>
+          <button id="pauseBtn" class="ghost-btn" type="button" title="Pausar ou continuar (atalho: Esc ou P)">Pausar</button>
           <button id="skipBtn" class="ghost-btn" type="button">Pular pergunta</button>
           <button id="endBtn" class="ghost-btn danger" type="button">Encerrar partida</button>
         </div>
@@ -610,6 +621,7 @@
         <div class="round-info">
           <span id="roundLabel">Rodada 1 de 10</span>
           <span id="goldenBadge" class="golden-badge" hidden>Pergunta dourada — puxada dupla!</span>
+          <span id="matchPointBadge" class="match-point-badge" hidden></span>
           <div class="timer" aria-hidden="true"><div id="timerBar" class="timer-bar"></div></div>
           <span id="timerLabel" class="timer-label">30s</span>
         </div>
@@ -1468,7 +1480,7 @@
 
       <div class="panels">
         <article id="bluePanel" class="panel panel-blue" aria-labelledby="bluePanelName">
-          <h3 class="panel-name"><span id="bluePanelName">Time Azul</span><span class="side-tag side-tag-blue">lado azul</span></h3>
+          <h3 class="panel-name"><span id="bluePanelName">Time Azul</span><span class="side-tag side-tag-blue">lado azul</span><span class="key-legend" aria-hidden="true">Teclas A S D F</span></h3>
           <p class="panel-question" data-question></p>
           <div class="options" data-options></div>
           <div class="lock-overlay" data-lock hidden>
@@ -1479,7 +1491,7 @@
         </article>
 
         <article id="redPanel" class="panel panel-red" aria-labelledby="redPanelName">
-          <h3 class="panel-name"><span id="redPanelName">Time Vermelho</span><span class="side-tag side-tag-red">lado vermelho</span></h3>
+          <h3 class="panel-name"><span id="redPanelName">Time Vermelho</span><span class="side-tag side-tag-red">lado vermelho</span><span class="key-legend" aria-hidden="true">Teclas J K L Ç</span></h3>
           <p class="panel-question" data-question></p>
           <div class="options" data-options></div>
           <div class="lock-overlay" data-lock hidden>
@@ -1505,6 +1517,7 @@
         <div class="pause-card">
           <p id="pauseTitle">Jogo pausado</p>
           <span class="pause-hint">A pergunta fica escondida enquanto o jogo estiver pausado.</span>
+          <span class="pause-shortcuts">No teclado: Azul usa <strong>A S D F</strong> (ou 1–4) · Vermelho usa <strong>J K L Ç</strong> (ou 7–0 / teclado numérico 1–4) · <strong>T</strong> tela cheia · <strong>V</strong> ler pergunta · <strong>M</strong> som.</span>
           <button id="resumeBtn" class="primary-btn" type="button">Continuar</button>
         </div>
       </div>
@@ -1525,10 +1538,16 @@
         <h2 id="winnerTitle">Fim de jogo!</h2>
         <p id="finalScore" class="final-score"></p>
         <p id="finalDetail" class="lead"></p>
+        <div id="matchHighlights" class="match-highlights" hidden aria-label="Destaques da partida"></div>
+        <div id="ropeChartWrap" class="rope-chart-wrap" hidden>
+          <p class="rope-chart-title">Histórico do cabo de guerra rodada a rodada</p>
+          <div id="ropeChartBox"></div>
+        </div>
         <div class="end-actions">
           <button id="rematchBtn" class="primary-btn" type="button">Revanche (trocar de lado)</button>
           <button id="replayBtn" class="secondary-btn" type="button">Jogar de novo</button>
           <button id="newThemeBtn" class="secondary-btn" type="button">Novo tema</button>
+          <button id="printSummaryBtn" class="ghost-btn" type="button">Imprimir / Salvar PDF da aula</button>
         </div>
       </div>
 
@@ -1608,7 +1627,7 @@
 
   <div id="confetti" class="confetti" aria-hidden="true"></div>
 
-  <script src="modelo-planilha.js?v=v31-pacotes-personagens-1" defer></script>
-  <script src="app.js?v=v31-pacotes-personagens-1" defer></script>
+  <script src="modelo-planilha.js?v=v32-engajamento-sala-1" defer></script>
+  <script src="app.js?v=v32-engajamento-sala-1" defer></script>
 </body>
 </html>

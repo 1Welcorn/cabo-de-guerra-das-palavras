@@ -36,6 +36,16 @@
 // { aiConfigured: boolean } para o frontend avisar antes do clique,
 // sem revelar chave nem provedor.
 
+import { createHash, timingSafeEqual } from 'node:crypto';
+
+let metric = () => {};
+try {
+  const vf = await import('@vercel/functions');
+  if (vf && typeof vf.metric === 'function') metric = vf.metric;
+} catch {
+  // Sem @vercel/functions instalado localmente (ex.: node --test zero-install): no-op seguro.
+}
+
 const SEARCH_TIMEOUT_MS = 12000;
 const MODEL_TIMEOUT_MS = 45000;
 
@@ -1124,6 +1134,118 @@ function buildRepairPrompt(input, questions, assessment) {
   ].filter(Boolean).join('\n');
 }
 
+/* ---------------- segurança e proteção de cota ---------------- */
+
+function headerValue(req, name) {
+  const headers = (req && req.headers) || {};
+  const val = headers[name] ?? headers[name.toLowerCase()] ?? headers[name.toUpperCase()];
+  return Array.isArray(val) ? String(val[0] || '') : String(val || '');
+}
+
+/*
+ * Proteção contra abuso cross-site: bloqueia POST vindo de outro
+ * domínio (Sec-Fetch-Site: cross-site ou Origin diferente do Host).
+ * Requisições same-origin e testes sem Origin continuam aceitos.
+ */
+function verifyRequestOrigin(req) {
+  const secFetchSite = headerValue(req, 'sec-fetch-site').trim().toLowerCase();
+  if (secFetchSite === 'cross-site') {
+    return { ok: false, reason: 'cross-site' };
+  }
+  const origin = headerValue(req, 'origin').trim();
+  if (!origin) return { ok: true };
+  if (origin === 'null') return { ok: false, reason: 'null-origin' };
+  let originHost = '';
+  try {
+    originHost = new URL(origin).host.toLowerCase();
+  } catch {
+    return { ok: false, reason: 'invalid-origin' };
+  }
+  const forwardedHost = headerValue(req, 'x-forwarded-host').split(',')[0].trim().toLowerCase();
+  const host = forwardedHost || headerValue(req, 'host').trim().toLowerCase();
+  if (host && originHost !== host) {
+    return { ok: false, reason: 'origin-mismatch' };
+  }
+  return { ok: true };
+}
+
+/*
+ * Código opcional do professor (TEACHER_ACCESS_CODE): se definido nas
+ * variáveis de ambiente da Vercel, exige o mesmo código no cabeçalho
+ * X-Teacher-Access-Code (ou body.accessCode), comparado em tempo
+ * constante via SHA-256 + timingSafeEqual. Se vazio, não exige nada.
+ */
+function verifyTeacherAccessCode(expectedCode, providedCode) {
+  const expected = typeof expectedCode === 'string' ? expectedCode.trim() : '';
+  if (!expected) return true;
+  const provided = typeof providedCode === 'string' ? providedCode.trim() : '';
+  if (!provided) return false;
+  const hashA = createHash('sha256').update(expected, 'utf8').digest();
+  const hashB = createHash('sha256').update(provided, 'utf8').digest();
+  return timingSafeEqual(hashA, hashB);
+}
+
+/*
+ * Rate limit leve por IP na instância (janela deslizante de 60s),
+ * evitando loops acidentais ou scripts esgotando créditos da IA.
+ */
+function createRateLimiter({ windowMs = 60000, maxEntries = 1000 } = {}) {
+  const buckets = new Map();
+  return function check(ip, maxPerWindow, now = Date.now()) {
+    const limit = Number(maxPerWindow);
+    if (!Number.isFinite(limit) || limit <= 0) return { allowed: true, remaining: Infinity, retryAfterSec: 0 };
+    const key = String(ip || 'unknown').slice(0, 120);
+    const cutoff = now - windowMs;
+    if (buckets.size > maxEntries) {
+      for (const [k, timestamps] of buckets) {
+        const fresh = timestamps.filter((t) => t > cutoff);
+        if (fresh.length) buckets.set(k, fresh);
+        else buckets.delete(k);
+      }
+      if (buckets.size > maxEntries) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey !== undefined) buckets.delete(oldestKey);
+      }
+    }
+    const recent = (buckets.get(key) || []).filter((t) => t > cutoff);
+    if (recent.length >= limit) {
+      buckets.set(key, recent);
+      const retryAfterSec = Math.max(1, Math.ceil((recent[0] + windowMs - now) / 1000));
+      return { allowed: false, remaining: 0, retryAfterSec };
+    }
+    recent.push(now);
+    buckets.set(key, recent);
+    return { allowed: true, remaining: Math.max(0, limit - recent.length), retryAfterSec: 0 };
+  };
+}
+
+function clientIpFromRequest(req) {
+  const xff = headerValue(req, 'x-forwarded-for').split(',')[0].trim();
+  if (xff) return xff;
+  const realIp = headerValue(req, 'x-real-ip').trim();
+  if (realIp) return realIp;
+  return (req && req.socket && req.socket.remoteAddress) || 'local';
+}
+
+const defaultRateLimiter = createRateLimiter({ windowMs: 60000, maxEntries: 1000 });
+
+function configuredRateLimitPerMin() {
+  const raw = envKey('AI_RATE_LIMIT_PER_MIN');
+  if (!raw) return 12;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : 12;
+}
+
+function emitGenerationMetrics(outcome, providerName, startedAtMs) {
+  try {
+    const safeProvider = providerName || 'none';
+    metric('ai_generation.completed', 1, { outcome, provider: safeProvider });
+    metric('ai_generation.duration_ms', Math.max(0, Date.now() - startedAtMs), { outcome });
+  } catch {
+    // Métricas nunca interrompem a resposta ao professor.
+  }
+}
+
 /* ---------------- handler ---------------- */
 
 // Orçamento total da geração (busca + modelo + eventual reparo),
@@ -1132,11 +1254,24 @@ function buildRepairPrompt(input, questions, assessment) {
 const GENERATION_BUDGET_MS = 68000;
 const MIN_REPAIR_TIME_MS = 8000;
 
+export {
+  verifyRequestOrigin,
+  verifyTeacherAccessCode,
+  createRateLimiter,
+  validateInput,
+  normalizeQuestions,
+  assessQuestions,
+  difficultyMixCounts,
+  categoryTargets
+};
+
 export default async function handler(req, res) {
+  const requiredAccessCode = envKey('TEACHER_ACCESS_CODE');
   if (req.method === 'GET') {
     return send(res, 200, {
       ok: true,
-      aiConfigured: pickProvider(aiKeys()) !== null
+      aiConfigured: pickProvider(aiKeys()) !== null,
+      accessCodeRequired: Boolean(requiredAccessCode)
     });
   }
   if (req.method !== 'POST') {
@@ -1144,20 +1279,56 @@ export default async function handler(req, res) {
     return sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Use POST para gerar uma partida.');
   }
 
+  const handlerStartedAt = Date.now();
+  const originCheck = verifyRequestOrigin(req);
+  if (!originCheck.ok) {
+    emitGenerationMetrics('blocked', 'none', handlerStartedAt);
+    return sendError(
+      res, 403, 'FORBIDDEN_ORIGIN',
+      'Pedido recusado por proteção de origem. Gere a partida diretamente pela página oficial do jogo.'
+    );
+  }
+
   let body;
   try {
     body = await readBody(req);
   } catch (err) {
+    emitGenerationMetrics('invalid_input', 'none', handlerStartedAt);
     return sendError(res, 400, 'INVALID_JSON', 'O corpo da requisição não é um JSON válido.');
   }
 
+  const providedCode = headerValue(req, 'x-teacher-access-code') ||
+    (body && typeof body.accessCode === 'string' ? body.accessCode : '');
+  if (!verifyTeacherAccessCode(requiredAccessCode, providedCode)) {
+    emitGenerationMetrics('blocked', 'none', handlerStartedAt);
+    return sendError(
+      res, 401, 'ACCESS_CODE_REQUIRED',
+      'Informe o código de acesso do professor configurado neste site para gerar partidas com IA.'
+    );
+  }
+
+  const rateCheck = defaultRateLimiter(clientIpFromRequest(req), configuredRateLimitPerMin());
+  if (!rateCheck.allowed) {
+    res.setHeader('Retry-After', String(rateCheck.retryAfterSec));
+    emitGenerationMetrics('blocked', 'none', handlerStartedAt);
+    return sendError(
+      res, 429, 'RATE_LIMITED',
+      'Muitas gerações em sequência neste endereço. Aguarde ' + rateCheck.retryAfterSec + 's e tente novamente.',
+      { retryAfterSec: rateCheck.retryAfterSec }
+    );
+  }
+
   const { value: input, error } = validateInput(body);
-  if (error) return sendError(res, 400, 'INVALID_INPUT', error);
+  if (error) {
+    emitGenerationMetrics('invalid_input', 'none', handlerStartedAt);
+    return sendError(res, 400, 'INVALID_INPUT', error);
+  }
 
   const keys = aiKeys();
   const providers = providerOrder(keys);
   let provider = providers[0] || null;
   if (!provider) {
+    emitGenerationMetrics('no_key', 'none', handlerStartedAt);
     return sendError(
       res, 503, 'NO_AI_KEY',
       'Nenhuma chave de IA está configurada no servidor. Configure MODEL_API_KEY (Meta/Muse, chave criada em dev.meta.ai), OPENAI_API_KEY ou GEMINI_API_KEY nas variáveis de ambiente da Vercel e faça redeploy.'
@@ -1207,6 +1378,7 @@ export default async function handler(req, res) {
   if (!result) {
     const first = attempts[0] || { provider, code: 'AI_PROVIDER_ERROR', providerStatus: null };
     const httpStatus = first.code === 'AI_TIMEOUT' ? 504 : 502;
+    emitGenerationMetrics('provider_error', first.provider, handlerStartedAt);
     // Diagnóstico seguro: código, provedor e status de cada tentativa.
     // Sem chave, sem corpo bruto do provedor, sem detalhe da conta.
     return sendError(
@@ -1264,6 +1436,7 @@ export default async function handler(req, res) {
   }
 
   if (questions.length < minimum) {
+    emitGenerationMetrics('provider_error', result.provider, handlerStartedAt);
     return sendError(
       res, 502, 'AI_BAD_RESPONSE',
       'A IA devolveu perguntas incompletas para esta atividade. Tente deixar o tema ou o conteúdo um pouco mais específico, ou gere de novo.'
@@ -1272,6 +1445,7 @@ export default async function handler(req, res) {
 
   fillMissingDifficulties(questions, input);
   assessment = assessQuestions(questions, input);
+  emitGenerationMetrics(repaired ? 'repaired' : 'success', result.provider, handlerStartedAt);
 
   return send(res, 200, {
     ok: true,
