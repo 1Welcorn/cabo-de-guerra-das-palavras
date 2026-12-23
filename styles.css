@@ -1265,7 +1265,7 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
   /* marcador lido pela autocorreção do index.html: precisa ser
      igual à versão (?v=) dos assets e ao CACHE_VERSION do sw.js */
-  --cabo-asset-version: v31-pacotes-personagens-1;
+  --cabo-asset-version: v32-engajamento-sala-1;
 }
 
 body {
@@ -3053,3 +3053,186 @@ button.quick-nav-chip { font: inherit; cursor: pointer; }
 .custom-pack-red .custom-preview { box-shadow: 0 0 0 5px #f04438; }
 .custom-pack-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .custom-pack-actions button { min-height: 48px; }
+
+/* ============================================================
+   v32 — controles de sala de aula (teclado dividido, tela cheia),
+   match point, medalhas/gráfico de fim de partida e impressão.
+   ============================================================ */
+#gameScreen .option-btn {
+  position: relative;
+}
+#gameScreen .option-key {
+  position: absolute;
+  top: 7px;
+  left: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  background: rgba(15, 63, 158, 0.12);
+  color: #0f3f9e;
+  border: 1.5px solid rgba(15, 63, 158, 0.35);
+  box-shadow: 0 1px 0 rgba(15, 63, 158, 0.25);
+  pointer-events: none;
+}
+#gameScreen .panel-red .option-key {
+  background: rgba(143, 22, 22, 0.12);
+  color: #8f1616;
+  border-color: rgba(143, 22, 22, 0.35);
+  box-shadow: 0 1px 0 rgba(143, 22, 22, 0.25);
+}
+#gameScreen .option-btn.key-pressed {
+  transform: scale(0.975);
+  border-color: var(--gold) !important;
+}
+#gameScreen .key-legend {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(6, 12, 36, 0.42);
+  border: 1px dashed rgba(255, 255, 255, 0.38);
+  white-space: nowrap;
+}
+.pause-shortcuts {
+  color: #bcd6ff;
+  font-size: 0.94rem;
+  line-height: 1.5;
+  max-width: 48ch;
+  background: rgba(6, 12, 36, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.pause-shortcuts strong { color: #ffe08a; }
+@media (max-width: 820px), (hover: none) and (pointer: coarse) {
+  #gameScreen .option-key,
+  #gameScreen .key-legend,
+  .pause-shortcuts { display: none; }
+}
+
+/* selo de Match Point ("Ponto de vitória") */
+.match-point-badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 0.86rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  animation: match-point-pulse 0.9s ease-in-out infinite alternate;
+}
+.match-point-badge[hidden] { display: none; }
+.match-point-blue {
+  background: rgba(47, 123, 255, 0.25);
+  color: #cfe2ff;
+  border: 1.5px solid #7fb2ff;
+}
+.match-point-red {
+  background: rgba(240, 68, 56, 0.25);
+  color: #ffd4d1;
+  border: 1.5px solid #ff9a9a;
+}
+@keyframes match-point-pulse {
+  from { transform: scale(1); box-shadow: 0 0 0 0 rgba(245, 179, 1, 0.2); }
+  to { transform: scale(1.03); box-shadow: 0 0 14px rgba(245, 179, 1, 0.45); }
+}
+
+/* destaques e gráfico do cabo de guerra na tela final */
+.match-highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 18px auto 14px;
+  max-width: 860px;
+  text-align: left;
+}
+.match-highlights[hidden] { display: none; }
+.highlight-badge {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(16, 28, 66, 0.72);
+  border: 2px solid var(--border);
+}
+.highlight-blue { border-color: #5ea1ff; }
+.highlight-red { border-color: #ff7b72; }
+.highlight-gold { border-color: var(--gold); }
+.highlight-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.highlight-value { font-size: 1.08rem; color: #ffffff; font-weight: 900; }
+.highlight-sub { font-size: 0.85rem; color: #cfe2ff; }
+
+.rope-chart-wrap {
+  max-width: 640px;
+  margin: 12px auto 6px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(10, 19, 48, 0.65);
+  border: 1px solid var(--border);
+}
+.rope-chart-wrap[hidden] { display: none; }
+.rope-chart-title {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.rope-chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 120px;
+}
+
+/* impressão limpa do resumo pedagógico pós-aula (PDF / papel) */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  .topbar, .end-actions, .confetti, #setupScreen, #reviewScreen, #gameScreen, #profileOverlay {
+    display: none !important;
+  }
+  #endScreen {
+    display: block !important;
+  }
+  .end-card, .review-card, .highlight-badge, .rope-chart-wrap {
+    background: #ffffff !important;
+    color: #111827 !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+  .end-card h2, .review-card h2, .final-score, .highlight-value, .review-list .review-q {
+    color: #0f172a !important;
+  }
+  .lead, .highlight-label, .highlight-sub, .review-list .review-e {
+    color: #334155 !important;
+  }
+  .review-list .review-a {
+    color: #065f46 !important;
+  }
+  .trophy svg { width: 56px; height: 56px; }
+}

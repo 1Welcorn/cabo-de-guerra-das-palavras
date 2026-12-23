@@ -1,1 +1,17 @@
-{"description":"Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e a IA gera as perguntas.","engines":{"node":">=18"},"name":"jogo-cabo-de-guerra","private":true,"scripts":{"dev":"npx vercel dev"},"type":"module","version":"1.0.0"}
+{
+  "name": "cabo-de-guerra-das-palavras",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Jogo educacional de cabo de guerra em tela dividida para sala de aula, com geração pedagógica via IA, mediação docente e modo offline PWA + Google Sheets.",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "npx vercel dev",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@vercel/functions": "^3.9.0"
+  }
+}

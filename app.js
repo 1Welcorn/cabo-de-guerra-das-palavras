@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v31-pacotes-personagens-1';
+const CABO_ASSET_VERSION = 'v32-engajamento-sala-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -270,6 +270,7 @@ const REVIEW_KEY = 'caboDeGuerra.revisaoIa.v1';
    repositório ou planilha — e ficam fora da fotografia de
    sincronização futura (serializeProfileData). */
 const CUSTOM_IMAGES_KEY = 'caboDeGuerra.imagensPersonalizadas.v1';
+const ACCESS_CODE_KEY = 'caboDeGuerra.codigoAcesso.v1';
 const MAX_IMPORTED_BANKS = 40;
 const MAX_CONNECTIONS = 20;
 const MAX_QUESTIONS_PER_BANK = 200;
@@ -300,7 +301,7 @@ const LOCK_MS = 3000;
 
 const PROFILES_KEY = 'caboDeGuerra.perfis.v1';
 const ACTIVE_PROFILE_KEY = 'caboDeGuerra.perfilAtivo.v1';
-const PROFILE_DATA_KEYS = [SAVED_KEY, BANKS_KEY, CONNECTIONS_KEY, MUTE_KEY, DRAFT_KEY, REVIEW_KEY, CUSTOM_IMAGES_KEY];
+const PROFILE_DATA_KEYS = [SAVED_KEY, BANKS_KEY, CONNECTIONS_KEY, MUTE_KEY, DRAFT_KEY, REVIEW_KEY, CUSTOM_IMAGES_KEY, ACCESS_CODE_KEY];
 const PROFILE_COLORS = ['#2f7bff', '#f04438', '#f5b301', '#37b24d', '#9b5de5', '#00b4d8', '#f15bb5', '#ff8c42'];
 const MAX_PROFILES = 12;
 
@@ -404,9 +405,10 @@ function deleteProfileData(storage, profileId, baseKeys) {
 function serializeProfileData(storage, profile, baseKeys) {
   const data = {};
   (baseKeys || []).forEach((baseKey) => {
-    /* Imagens personalizadas moram só neste aparelho: fora da
-       fotografia, para nunca subirem numa sincronização futura. */
-    if (baseKey === 'caboDeGuerra.imagensPersonalizadas.v1') return;
+    /* Imagens personalizadas e código de acesso moram só neste aparelho:
+       fora da fotografia, para nunca subirem numa sincronização futura. */
+    if (baseKey === 'caboDeGuerra.imagensPersonalizadas.v1' ||
+        baseKey === 'caboDeGuerra.codigoAcesso.v1') return;
     let raw = null;
     try { raw = storage.getItem(profileDataKey(baseKey, profile.id)); } catch (e) { raw = null; }
     if (raw == null) { data[baseKey] = null; return; }
@@ -654,6 +656,205 @@ function questionRoundsSummary(count, mode) {
 
 /* __QUESTION_MODE_PURE_END__ */
 
+/* ============================================================
+   Controles de sala de aula (v32): teclado dividido + gamepad
+   Permite jogar em projetor comum (sem lousa touch) com dois
+   alunos no mesmo teclado ou dois controles USB:
+   - Time Azul (esquerda): A S D F ou 1 2 3 4
+   - Time Vermelho (direita): J K L Ç (;) ou 7 8 9 0 ou Numpad 1–4
+   - Professor: Esc/P pausa · T tela cheia · V voz · M som · Espaço avança
+   Funções puras para teste isolado.
+   ============================================================ */
+
+/* __INPUT_PURE_START__ */
+
+const BLUE_KEY_LABELS = ['A', 'S', 'D', 'F'];
+const RED_KEY_LABELS = ['J', 'K', 'L', 'Ç'];
+
+function optionKeyLabel(side, slotIndex) {
+  const list = side === 'red' ? RED_KEY_LABELS : BLUE_KEY_LABELS;
+  return Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < list.length
+    ? list[slotIndex] : '';
+}
+
+function resolveClassroomKeyAction(eventLike) {
+  if (!eventLike || eventLike.ctrlKey || eventLike.altKey || eventLike.metaKey || eventLike.repeat) {
+    return null;
+  }
+  const tag = String(eventLike.targetTag || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || eventLike.isContentEditable) {
+    return null;
+  }
+  const code = String(eventLike.code || '');
+  const key = String(eventLike.key || '').toLowerCase();
+
+  if (key === 'escape' || code === 'Escape') return { type: 'pause' };
+  if (code === 'KeyP' || (!code && key === 'p')) return { type: 'pause' };
+  if (code === 'KeyT' || (!code && key === 't')) return { type: 'fullscreen' };
+  if (code === 'KeyV' || (!code && key === 'v')) return { type: 'speak' };
+  if (code === 'KeyM' || (!code && key === 'm')) return { type: 'mute' };
+  if (code === 'Space' || key === ' ' || code === 'Enter' || key === 'enter') {
+    return { type: 'advance', isButtonTarget: tag === 'BUTTON' || tag === 'A' };
+  }
+
+  // Numpad fica fisicamente à direita: priorizado para o Time Vermelho antes de key '1'..'4'.
+  if (code === 'Numpad1' || code === 'Numpad7') return { type: 'answer', side: 'red', slot: 0 };
+  if (code === 'Numpad2' || code === 'Numpad8') return { type: 'answer', side: 'red', slot: 1 };
+  if (code === 'Numpad3' || code === 'Numpad9') return { type: 'answer', side: 'red', slot: 2 };
+  if (code === 'Numpad4' || code === 'Numpad0') return { type: 'answer', side: 'red', slot: 3 };
+
+  if (code === 'KeyA' || key === 'a' || code === 'Digit1' || (!code && key === '1')) {
+    return { type: 'answer', side: 'blue', slot: 0 };
+  }
+  if (code === 'KeyS' || key === 's' || code === 'Digit2' || (!code && key === '2')) {
+    return { type: 'answer', side: 'blue', slot: 1 };
+  }
+  if (code === 'KeyD' || key === 'd' || code === 'Digit3' || (!code && key === '3')) {
+    return { type: 'answer', side: 'blue', slot: 2 };
+  }
+  if (code === 'KeyF' || key === 'f' || code === 'Digit4' || (!code && key === '4')) {
+    return { type: 'answer', side: 'blue', slot: 3 };
+  }
+
+  if (code === 'KeyJ' || key === 'j' || code === 'Digit7' || (!code && key === '7')) {
+    return { type: 'answer', side: 'red', slot: 0 };
+  }
+  if (code === 'KeyK' || key === 'k' || code === 'Digit8' || (!code && key === '8')) {
+    return { type: 'answer', side: 'red', slot: 1 };
+  }
+  if (code === 'KeyL' || key === 'l' || code === 'Digit9' || (!code && key === '9')) {
+    return { type: 'answer', side: 'red', slot: 2 };
+  }
+  if (code === 'Semicolon' || key === 'ç' || key === ';' || code === 'Digit0' || (!code && key === '0')) {
+    return { type: 'answer', side: 'red', slot: 3 };
+  }
+  return null;
+}
+
+/* __INPUT_PURE_END__ */
+
+/* ============================================================
+   Estatísticas formativas e gráfico do cabo de guerra (v32)
+   Calcula medalhas da turma (resposta mais rápida, sequência,
+   viradas/defesas heroicas), rodadas que precisam de reforço
+   e pontos normalizados do gráfico SVG da corda.
+   Funções puras para teste isolado.
+   ============================================================ */
+
+/* __STATS_PURE_START__ */
+
+function detectMatchPointSide(rope, limit) {
+  const safeLimit = Math.max(2, Number(limit) || 6);
+  const r = Number(rope) || 0;
+  if (Math.abs(r) >= safeLimit) return null;
+  if (r <= -(safeLimit - 1)) return 'blue';
+  if (r >= safeLimit - 1) return 'red';
+  return null;
+}
+
+function summarizeMatchStats(results, ropeHistory, teamNames, ropeLimit) {
+  const safeResults = Array.isArray(results) ? results : [];
+  const names = Object.assign({ blue: 'Time Azul', red: 'Time Vermelho' }, teamNames || {});
+  const limit = Math.max(2, Number(ropeLimit) || 6);
+  const history = Array.isArray(ropeHistory) && ropeHistory.length
+    ? ropeHistory.map((v) => Math.max(-limit, Math.min(limit, Number(v) || 0)))
+    : [0];
+
+  let fastest = null;
+  let curBlue = 0;
+  let curRed = 0;
+  let bestBlue = 0;
+  let bestRed = 0;
+  let heroSaves = 0;
+  let played = 0;
+  let answered = 0;
+  let timeouts = 0;
+  let skips = 0;
+  const needsReviewRounds = [];
+
+  safeResults.forEach((res, idx) => {
+    if (!res) return;
+    played += 1;
+    if (res.winner === 'blue' || res.winner === 'red') {
+      answered += 1;
+      if (res.heroSave) heroSaves += 1;
+      if (res.winner === 'blue') {
+        curBlue += 1;
+        curRed = 0;
+        if (curBlue > bestBlue) bestBlue = curBlue;
+      } else {
+        curRed += 1;
+        curBlue = 0;
+        if (curRed > bestRed) bestRed = curRed;
+      }
+      if (Number.isFinite(res.reactionMs) && res.reactionMs >= 100) {
+        if (!fastest || res.reactionMs < fastest.reactionMs) {
+          fastest = {
+            side: res.winner,
+            teamName: names[res.winner],
+            reactionMs: Math.round(res.reactionMs),
+            roundNumber: idx + 1
+          };
+        }
+      }
+      if (res.hadWrongAttempt) needsReviewRounds.push(idx);
+    } else {
+      curBlue = 0;
+      curRed = 0;
+      if (res.reason === 'timeout') timeouts += 1;
+      if (res.reason === 'skip') skips += 1;
+      needsReviewRounds.push(idx);
+    }
+  });
+
+  let leadChanges = 0;
+  let lastLeader = null;
+  history.forEach((r) => {
+    const leader = r < 0 ? 'blue' : (r > 0 ? 'red' : null);
+    if (leader && lastLeader && leader !== lastLeader) leadChanges += 1;
+    if (leader) lastLeader = leader;
+  });
+
+  let bestStreak = null;
+  if (bestBlue > 0 || bestRed > 0) {
+    if (bestBlue >= bestRed) {
+      bestStreak = { side: 'blue', teamName: names.blue, count: bestBlue, tied: bestBlue === bestRed };
+    } else {
+      bestStreak = { side: 'red', teamName: names.red, count: bestRed, tied: false };
+    }
+  }
+
+  const width = 560;
+  const height = 110;
+  const padX = 24;
+  const padY = 16;
+  const usableW = width - padX * 2;
+  const usableH = height - padY * 2;
+  const midY = padY + usableH / 2;
+  const stepCount = Math.max(1, history.length - 1);
+  const chartPoints = history.map((ropeVal, i) => {
+    const x = history.length === 1 ? width / 2 : padX + (i / stepCount) * usableW;
+    // rope negativo = azul (topo, y menor); positivo = vermelho (base, y maior)
+    const y = midY + (ropeVal / limit) * (usableH / 2);
+    return { index: i, rope: ropeVal, x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
+  });
+
+  return {
+    played,
+    answered,
+    timeouts,
+    skips,
+    fastest,
+    bestStreak,
+    heroSaves,
+    leadChanges,
+    needsReviewRounds,
+    chart: { width, height, midY, padX, padY, points: chartPoints }
+  };
+}
+
+/* __STATS_PURE_END__ */
+
 const $ = (id) => document.getElementById(id);
 
 const els = {
@@ -696,6 +897,7 @@ const els = {
   customRedDrop: $('customRedDrop'), customRedPreview: $('customRedPreview'),
   customRedEmpty: $('customRedEmpty'), customRedBtn: $('customRedBtn'),
   customRedRemoveBtn: $('customRedRemoveBtn'), customRedFile: $('customRedFile'),
+  accessCodeWrap: $('accessCodeWrap'), accessCodeInput: $('accessCodeInput'),
   generateBtn: $('generateBtn'), generateBtnText: $('generateBtnText'),
   setupStatus: $('setupStatus'), demoOffer: $('demoOffer'), demoOfferText: $('demoOfferText'), demoBtn: $('demoBtn'),
   aiConfigNotice: $('aiConfigNotice'), aiAlertTitle: $('aiAlertTitle'), aiAlertSteps: $('aiAlertSteps'),
@@ -729,11 +931,12 @@ const els = {
   connectionBadge: $('connectionBadge'), offlineNotice: $('offlineNotice'), installBtn: $('installBtn'),
   muteBtn: $('muteBtn'),
   gameTopic: $('gameTopic'), gameMeta: $('gameMeta'),
+  speakBtn: $('speakBtn'), fullscreenBtn: $('fullscreenBtn'),
   pauseBtn: $('pauseBtn'), skipBtn: $('skipBtn'), endBtn: $('endBtn'),
   blueScoreName: $('blueScoreName'), redScoreName: $('redScoreName'),
   blueScore: $('blueScore'), redScore: $('redScore'),
   blueStreak: $('blueStreak'), redStreak: $('redStreak'),
-  roundLabel: $('roundLabel'), goldenBadge: $('goldenBadge'),
+  roundLabel: $('roundLabel'), goldenBadge: $('goldenBadge'), matchPointBadge: $('matchPointBadge'),
   timerBar: $('timerBar'), timerLabel: $('timerLabel'),
   arena: $('arena'), rope: $('rope'), roundResult: $('roundResult'),
   sharedQuestion: $('sharedQuestion'), explanationPair: $('explanationPair'),
@@ -743,8 +946,10 @@ const els = {
   bluePanelName: $('bluePanelName'), redPanelName: $('redPanelName'),
   pauseOverlay: $('pauseOverlay'), resumeBtn: $('resumeBtn'),
   winnerTitle: $('winnerTitle'), finalScore: $('finalScore'), finalDetail: $('finalDetail'),
+  matchHighlights: $('matchHighlights'), ropeChartWrap: $('ropeChartWrap'), ropeChartBox: $('ropeChartBox'),
   reviewLead: $('reviewLead'),
   rematchBtn: $('rematchBtn'), replayBtn: $('replayBtn'), newThemeBtn: $('newThemeBtn'),
+  printSummaryBtn: $('printSummaryBtn'),
   reviewList: $('reviewList'), sourcesBox: $('sourcesBox'), sourcesList: $('sourcesList'),
   confetti: $('confetti')
 };
@@ -764,7 +969,9 @@ const state = {
   timeLeft: 30,
   wrongBySide: { blue: new Set(), red: new Set() },
   lockUntil: { blue: 0, red: 0 },
-  results: [], // por rodada: { winner: 'blue'|'red'|null, reason: string }
+  results: [], // por rodada: { winner, reason, reactionMs, heroSave, hadWrongAttempt }
+  ropeHistory: [0],
+  roundStartedAt: 0, pausedAt: 0, pausedAccumMs: 0, lastTickSecond: null,
   timerId: null, lockId: null,
   advanceTimerId: null, advanceDeadline: 0, advanceRemainingMs: 0
 };
@@ -797,6 +1004,13 @@ function showScreen(name) {
   els.gameScreen.hidden = name !== 'game';
   els.endScreen.hidden = name !== 'end';
   window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (name === 'game') {
+    acquireWakeLock();
+    ensureGamepadLoop();
+  } else {
+    releaseWakeLock();
+    if (typeof stopSpeech === 'function') stopSpeech();
+  }
   if (name === 'setup' && !profileLocked() &&
       typeof sheetSync !== 'undefined' && sheetSync.hasPending()) {
     setTimeout(() => { sheetSync.flushPending(); }, 400);
@@ -819,19 +1033,46 @@ function updateMuteBtn() {
   els.muteBtn.setAttribute('aria-pressed', String(muted));
 }
 
-function beep(freq, startOffset, duration, type) {
+function beep(freq, startOffset, duration, type, peakGain) {
   if (!audioCtx) return;
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
   const t = audioCtx.currentTime + startOffset;
+  const peak = typeof peakGain === 'number' ? peakGain : 0.18;
   osc.type = type || 'sine';
   osc.frequency.setValueAtTime(freq, t);
   gain.gain.setValueAtTime(0.0001, t);
-  gain.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+  gain.gain.exponentialRampToValueAtTime(peak, t + 0.018);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
   osc.connect(gain).connect(audioCtx.destination);
   osc.start(t);
   osc.stop(t + duration + 0.05);
+}
+
+/* Sopro curto filtrado (tração física da corda), 100% WebAudio */
+function ropeWhoosh(startOffset, duration, peakGain) {
+  if (!audioCtx) return;
+  try {
+    const sampleRate = audioCtx.sampleRate || 44100;
+    const length = Math.max(1, Math.floor(sampleRate * duration));
+    const buffer = audioCtx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 520;
+    filter.Q.value = 1.6;
+    const gain = audioCtx.createGain();
+    const t = audioCtx.currentTime + startOffset;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(peakGain || 0.09, t + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    src.connect(filter).connect(gain).connect(audioCtx.destination);
+    src.start(t);
+    src.stop(t + duration + 0.03);
+  } catch (e) { /* fallback silencioso */ }
 }
 
 function playSound(kind) {
@@ -840,11 +1081,96 @@ function playSound(kind) {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
   } catch (e) { return; }
-  if (kind === 'correct') { beep(660, 0, 0.16); beep(880, 0.12, 0.22); }
-  else if (kind === 'wrong') { beep(220, 0, 0.22, 'square'); beep(174, 0.14, 0.26, 'square'); }
-  else if (kind === 'golden') { beep(784, 0, 0.14); beep(988, 0.11, 0.14); beep(1319, 0.22, 0.28); }
-  else if (kind === 'win') { [523, 659, 784, 1047].forEach((f, i) => beep(f, i * 0.16, 0.3)); }
-  else if (kind === 'timeout') { beep(392, 0, 0.3, 'triangle'); }
+  if (kind === 'correct') {
+    beep(660, 0, 0.15, 'sine', 0.18);
+    beep(880, 0.11, 0.22, 'sine', 0.2);
+    ropeWhoosh(0.04, 0.24, 0.08);
+  } else if (kind === 'wrong') {
+    beep(220, 0, 0.2, 'square', 0.13);
+    beep(174, 0.13, 0.24, 'square', 0.13);
+  } else if (kind === 'golden') {
+    beep(784, 0, 0.13, 'triangle', 0.2);
+    beep(988, 0.1, 0.13, 'triangle', 0.2);
+    beep(1319, 0.2, 0.28, 'sine', 0.22);
+    ropeWhoosh(0.05, 0.3, 0.11);
+  } else if (kind === 'combo') {
+    [587, 740, 880, 1175].forEach((f, i) => beep(f, i * 0.08, 0.18, 'triangle', 0.19));
+    ropeWhoosh(0.06, 0.28, 0.1);
+  } else if (kind === 'heroSave') {
+    [523, 659, 880, 1047, 1319].forEach((f, i) => beep(f, i * 0.075, 0.22, 'triangle', 0.21));
+    ropeWhoosh(0.05, 0.32, 0.12);
+  } else if (kind === 'matchPoint') {
+    beep(587, 0, 0.12, 'sawtooth', 0.09);
+    beep(880, 0.13, 0.2, 'sawtooth', 0.1);
+  } else if (kind === 'roundStart') {
+    beep(440, 0, 0.08, 'sine', 0.07);
+    beep(587, 0.07, 0.11, 'sine', 0.08);
+  } else if (kind === 'goldenStart') {
+    [587, 740, 880, 1175].forEach((f, i) => beep(f, i * 0.085, 0.16, 'sine', 0.12));
+  } else if (kind === 'tick') {
+    beep(880, 0, 0.045, 'triangle', 0.065);
+  } else if (kind === 'tickFinal') {
+    beep(1175, 0, 0.075, 'triangle', 0.11);
+  } else if (kind === 'win') {
+    [523, 659, 784, 1047].forEach((f, i) => beep(f, i * 0.15, 0.32, 'sine', 0.21));
+  } else if (kind === 'timeout') {
+    beep(392, 0, 0.18, 'triangle', 0.14);
+    beep(311, 0.15, 0.26, 'triangle', 0.14);
+  }
+}
+
+/* ---------------- leitura em voz alta (Web Speech API, offline) ---------------- */
+let isSpeakingRound = false;
+
+function updateSpeakBtn() {
+  if (!els.speakBtn) return;
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    els.speakBtn.hidden = true;
+    return;
+  }
+  els.speakBtn.textContent = isSpeakingRound ? 'Parar leitura' : 'Ler pergunta';
+  els.speakBtn.setAttribute('aria-pressed', String(isSpeakingRound));
+}
+
+function stopSpeech() {
+  if (!('speechSynthesis' in window)) return;
+  try { window.speechSynthesis.cancel(); } catch (e) { /* ignora */ }
+  isSpeakingRound = false;
+  updateSpeakBtn();
+}
+
+function speakCurrentRound() {
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+  if (els.gameScreen.hidden || state.paused) return;
+  if (isSpeakingRound || window.speechSynthesis.speaking) {
+    stopSpeech();
+    return;
+  }
+  const round = currentRound();
+  if (!round || !round.blue) return;
+  const text = round.shared
+    ? round.blue.question
+    : (state.teamNames.blue + ': ' + round.blue.question + '. ' +
+       state.teamNames.red + ': ' + round.red.question);
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'pt-BR';
+    utter.rate = 0.98;
+    utter.onend = () => { isSpeakingRound = false; updateSpeakBtn(); };
+    utter.onerror = () => { isSpeakingRound = false; updateSpeakBtn(); };
+    isSpeakingRound = true;
+    updateSpeakBtn();
+    window.speechSynthesis.speak(utter);
+  } catch (e) {
+    isSpeakingRound = false;
+    updateSpeakBtn();
+  }
+}
+
+if (els.speakBtn) {
+  updateSpeakBtn();
+  els.speakBtn.addEventListener('click', speakCurrentRound);
 }
 
 /* ---------------- partidas salvas ---------------- */
@@ -1352,6 +1678,25 @@ function aiErrorInfo(code, serverMessage, details) {
         title: 'A lição não foi criada porque a geração demorou demais.',
         body: 'A espera foi cancelada para você não ficar preso na tela. ' + kept +
           ' Tente de novo, talvez com menos perguntas.' + diagnostic,
+        steps: []
+      };
+    case 'ACCESS_CODE_REQUIRED':
+      return {
+        title: 'Informe o código do professor para gerar com IA.',
+        body: 'Este site está protegido com um código de acesso para preservar a cota de IA da escola/professor. ' +
+          kept + ' Digite o código no campo acima do botão de gerar — ou jogue com um banco offline/planilha, que são livres.',
+        steps: []
+      };
+    case 'RATE_LIMITED':
+      return {
+        title: 'Muitas gerações seguidas neste endereço.',
+        body: (serverMessage ? serverMessage + ' ' : 'Aguarde alguns segundos antes de gerar outra partida com IA. ') + kept,
+        steps: []
+      };
+    case 'FORBIDDEN_ORIGIN':
+      return {
+        title: 'Pedido bloqueado por proteção de origem.',
+        body: (serverMessage ? serverMessage + ' ' : '') + kept,
         steps: []
       };
     case 'INVALID_INPUT':
@@ -4579,7 +4924,8 @@ function removeCustomImage(side) {
   try { saveCustomImages(); } catch (e) { /* remover não pode quebrar */ }
   applyCustomImagesToArena();
   if (!customImages.blue && !customImages.red) {
-    setCharacterPack('classico');
+    if (els.accessCodeInput) els.accessCodeInput.value = '';
+  setCharacterPack('classico');
     saveSetupDraft();
     setCustomPackStatus('Imagens removidas: voltamos aos personagens clássicos.');
   } else {
@@ -4800,6 +5146,9 @@ async function checkAiConfig() {
     if (!response.ok) return;
     const data = await response.json().catch(() => null);
     if (!data || typeof data.aiConfigured !== 'boolean') return;
+    if (typeof data.accessCodeRequired === 'boolean' && els.accessCodeWrap) {
+      els.accessCodeWrap.hidden = !data.accessCodeRequired;
+    }
     aiConfigured = data.aiConfigured;
     els.aiConfigNotice.hidden = aiConfigured;
     updateConnection();
@@ -4849,10 +5198,20 @@ async function generateGame(event) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 75000);
 
+  const accessCode = els.accessCodeInput ? els.accessCodeInput.value.trim() : '';
+  if (els.accessCodeInput && !els.accessCodeWrap.hidden) {
+    try {
+      if (accessCode) profileStorageSet(ACCESS_CODE_KEY, accessCode);
+      else profileStorageRemove(ACCESS_CODE_KEY);
+    } catch (e) { /* ignora */ }
+  }
+
   try {
+    const reqHeaders = { 'Content-Type': 'application/json' };
+    if (accessCode) reqHeaders['x-teacher-access-code'] = accessCode;
     const response = await fetch('api/generate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: reqHeaders,
       body: JSON.stringify({
         topic: cfg.topic,
         content: cfg.content,
@@ -4874,6 +5233,10 @@ async function generateGame(event) {
       if (code === 'NO_AI_KEY') {
         aiConfigured = false;
         els.aiConfigNotice.hidden = false;
+      }
+      if (code === 'ACCESS_CODE_REQUIRED' && els.accessCodeWrap) {
+        els.accessCodeWrap.hidden = false;
+        if (els.accessCodeInput) els.accessCodeInput.focus();
       }
       // Servidor antigo/sem JSON: trata como servidor inacessível,
       // não como culpa do tema.
@@ -5764,17 +6127,24 @@ function resetMatch() {
   state.scores = { blue: 0, red: 0 };
   state.streaks = { blue: 0, red: 0 };
   state.rope = 0;
+  state.ropeHistory = [0];
   state.roundOver = false;
   state.matchOver = false;
   state.paused = false;
   state.endedEarly = false;
+  state.roundStartedAt = 0;
+  state.pausedAt = 0;
+  state.pausedAccumMs = 0;
+  state.lastTickSecond = null;
   state.results = state.rounds.map(() => null);
+  stopSpeech();
   clearAutoAdvance();
   els.pauseOverlay.hidden = true;
   els.gameScreen.classList.remove('is-paused');
   els.pauseBtn.textContent = 'Pausar';
   updateScoreboard();
   updateRope();
+  updateMatchPointBadge();
   setArenaMoment('idle');
 }
 
@@ -6100,21 +6470,46 @@ if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(() => fitRoundCards()).catch(() => {});
 }
 
+function updateMatchPointBadge() {
+  if (!els.matchPointBadge) return;
+  const mpSide = detectMatchPointSide(state.rope, ROPE_LIMIT);
+  if (!mpSide) {
+    els.matchPointBadge.hidden = true;
+    els.matchPointBadge.textContent = '';
+    els.matchPointBadge.className = 'match-point-badge';
+    return;
+  }
+  els.matchPointBadge.hidden = false;
+  els.matchPointBadge.className = 'match-point-badge match-point-' + mpSide;
+  els.matchPointBadge.textContent = 'Ponto de vitória: ' + state.teamNames[mpSide] + ' a 1 puxada da meta!';
+}
+
 function renderRound() {
+  stopSpeech();
   setArenaMoment('idle');
   const round = currentRound();
   state.roundOver = false;
   state.wrongBySide = { blue: new Set(), red: new Set() };
   state.lockUntil = { blue: 0, red: 0 };
   state.timeLeft = state.timePerRound;
+  state.roundStartedAt = Date.now();
+  state.pausedAt = 0;
+  state.pausedAccumMs = 0;
+  state.lastTickSecond = null;
 
+  const golden = isGoldenRound();
   els.roundLabel.textContent = 'Rodada ' + (state.index + 1) + ' de ' + state.rounds.length;
-  els.goldenBadge.hidden = !isGoldenRound();
-  els.roundResult.textContent = isGoldenRound() ? 'Pergunta dourada! Quem acertar puxa a corda em dobro.' : '';
+  els.goldenBadge.hidden = !golden;
+  updateMatchPointBadge();
+  const mpSide = detectMatchPointSide(state.rope, ROPE_LIMIT);
+  els.roundResult.textContent = golden
+    ? 'Pergunta dourada! Quem acertar puxa a corda em dobro.'
+    : (mpSide ? 'Atenção: ' + state.teamNames[mpSide] + ' está a 1 puxada da vitória!' : '');
   els.explanationBox.hidden = true;
   els.gameScreen.classList.remove('has-explanation');
   updateScoreboard();
   updateTimer();
+  playSound(golden ? 'goldenStart' : 'roundStart');
 
   els.gameScreen.classList.toggle('mode-mesma', round.shared);
   els.gameScreen.classList.toggle('mode-diferentes', !round.shared);
@@ -6158,19 +6553,29 @@ function renderPanel(side, q, order, shared) {
   lock.hidden = true;
   options.innerHTML = '';
   options.className = 'options ' + (q.type === 'boolean' ? 'options-boolean' : 'options-multiple');
-  order.forEach((optionIndex) => {
+  order.forEach((optionIndex, slotIndex) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'option-btn';
+    btn.dataset.slotIndex = String(slotIndex);
     if (q.type === 'boolean') {
       btn.dataset.mark = optionIndex === 0 ? 'V' : 'F';
+    }
+    const keyBadgeText = optionKeyLabel(side, slotIndex);
+    if (keyBadgeText) {
+      const kbd = document.createElement('kbd');
+      kbd.className = 'option-key';
+      kbd.setAttribute('aria-hidden', 'true');
+      kbd.textContent = keyBadgeText;
+      btn.appendChild(kbd);
     }
     const optionText = document.createElement('span');
     optionText.className = 'option-text';
     optionText.textContent = q.options[optionIndex];
     btn.appendChild(optionText);
     btn.dataset.optionIndex = String(optionIndex);
-    btn.setAttribute('aria-label', state.teamNames[side] + ': ' + q.options[optionIndex]);
+    btn.setAttribute('aria-label', state.teamNames[side] +
+      (keyBadgeText ? ' (tecla ' + keyBadgeText + '): ' : ': ') + q.options[optionIndex]);
     btn.addEventListener('click', () => answer(side, optionIndex, btn));
     options.appendChild(btn);
   });
@@ -6194,6 +6599,11 @@ function tickTimer() {
     playSound('timeout');
     finishRound(null, 'timeout');
     return;
+  }
+  const sec = Math.ceil(state.timeLeft);
+  if (sec >= 1 && sec <= 5 && sec !== state.lastTickSecond) {
+    state.lastTickSecond = sec;
+    playSound(sec === 1 ? 'tickFinal' : 'tick');
   }
   updateTimer();
 }
@@ -6225,6 +6635,10 @@ function answer(side, optionIndex, btn) {
   const q = questionForSide(side);
 
   if (optionIndex === q.correctIndex) {
+    const otherSide = side === 'blue' ? 'red' : 'blue';
+    const preMatchPoint = detectMatchPointSide(state.rope, ROPE_LIMIT);
+    const heroSave = preMatchPoint === otherSide;
+    const reactionMs = Math.max(100, Date.now() - state.roundStartedAt - state.pausedAccumMs);
     const golden = isGoldenRound();
     state.streaks[side] += 1;
     const streakBonus = state.streaks[side] % 3 === 0;
@@ -6232,14 +6646,24 @@ function answer(side, optionIndex, btn) {
     state.scores[side] += golden ? 20 : 10;
     state.rope += side === 'blue' ? -pull : pull;
     state.rope = Math.max(-ROPE_LIMIT, Math.min(ROPE_LIMIT, state.rope));
-    playSound(golden || streakBonus ? 'golden' : 'correct');
+    const postMatchPoint = detectMatchPointSide(state.rope, ROPE_LIMIT);
+    if (heroSave) playSound('heroSave');
+    else if (golden) playSound('golden');
+    else if (streakBonus) playSound('combo');
+    else playSound('correct');
+    if (postMatchPoint === side && preMatchPoint !== side) {
+      setTimeout(() => playSound('matchPoint'), 260);
+    }
     updateRope();
+    updateMatchPointBadge();
     setArenaMoment('pull', side);
     updateScoreboard();
 
-    let msg = state.teamNames[side] + ' acertou e puxou a corda' + (golden ? ' em dobro' : '') + '!';
+    const secText = (reactionMs / 1000).toFixed(1).replace('.', ',') + 's';
+    let msg = state.teamNames[side] + ' acertou em ' + secText + ' e puxou a corda' + (golden ? ' em dobro' : '') + '!';
+    if (heroSave) msg = 'Defesa heroica! ' + msg;
     if (streakBonus) msg += ' Sequência de ' + state.streaks[side] + ' acertos: puxada extra!';
-    finishRound(side, 'correct', msg);
+    finishRound(side, 'correct', msg, { reactionMs, heroSave, pull });
   } else {
     state.wrongBySide[side].add(optionIndex);
     state.streaks[side] = 0;
@@ -6268,11 +6692,21 @@ function revealCorrect() {
   });
 }
 
-function finishRound(winner, reason, message) {
+function finishRound(winner, reason, message, extra) {
   if (state.roundOver) return;
+  stopSpeech();
   if (!winner) setArenaMoment('idle');
   state.roundOver = true;
-  state.results[state.index] = { winner, reason };
+  const meta = extra || {};
+  const hadWrongAttempt = state.wrongBySide.blue.size > 0 || state.wrongBySide.red.size > 0;
+  state.results[state.index] = {
+    winner,
+    reason,
+    reactionMs: Number.isFinite(meta.reactionMs) ? meta.reactionMs : null,
+    heroSave: Boolean(meta.heroSave),
+    hadWrongAttempt
+  };
+  state.ropeHistory.push(state.rope);
   if (!winner) { state.streaks.blue = 0; state.streaks.red = 0; }
   revealCorrect();
   updateScoreboard();
@@ -6394,6 +6828,13 @@ function stopTimers() {
 function togglePause(force) {
   const wasPaused = state.paused;
   state.paused = typeof force === 'boolean' ? force : !state.paused;
+  if (state.paused && !wasPaused) {
+    state.pausedAt = Date.now();
+    stopSpeech();
+  } else if (!state.paused && wasPaused && state.pausedAt) {
+    state.pausedAccumMs += Math.max(0, Date.now() - state.pausedAt);
+    state.pausedAt = 0;
+  }
   els.pauseOverlay.hidden = !state.paused;
   els.gameScreen.classList.toggle('is-paused', state.paused);
   els.pauseBtn.textContent = state.paused ? 'Continuar' : 'Pausar';
@@ -6416,10 +6857,157 @@ function togglePause(force) {
   }
 }
 
+function triggerSideSlot(side, slot) {
+  if (els.gameScreen.hidden || state.roundOver || state.paused) return false;
+  const { options } = panelEls(side);
+  const btn = options && options.querySelector('.option-btn[data-slot-index="' + slot + '"]');
+  if (!btn || btn.disabled) return false;
+  btn.classList.add('key-pressed');
+  setTimeout(() => btn.classList.remove('key-pressed'), 160);
+  answer(side, Number(btn.dataset.optionIndex), btn);
+  return true;
+}
+
+/* Tela cheia (Fullscreen API) + bloqueio de suspensão (Wake Lock) */
+let activeWakeLock = null;
+
+async function acquireWakeLock() {
+  if (!('wakeLock' in navigator) || !navigator.wakeLock || activeWakeLock) return;
+  if (document.visibilityState !== 'visible' || els.gameScreen.hidden) return;
+  try {
+    activeWakeLock = await navigator.wakeLock.request('screen');
+    activeWakeLock.addEventListener('release', () => { activeWakeLock = null; });
+  } catch (e) { activeWakeLock = null; }
+}
+
+function releaseWakeLock() {
+  if (!activeWakeLock) return;
+  try { activeWakeLock.release(); } catch (e) { /* ignora */ }
+  activeWakeLock = null;
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !els.gameScreen.hidden) {
+    acquireWakeLock();
+  }
+});
+
+function updateFullscreenBtn() {
+  if (!els.fullscreenBtn) return;
+  const isFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  els.fullscreenBtn.textContent = isFull ? 'Sair da tela cheia' : 'Tela cheia';
+  els.fullscreenBtn.setAttribute('aria-pressed', String(isFull));
+}
+
+async function toggleFullscreen() {
+  const docEl = document.documentElement;
+  const isFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  try {
+    if (isFull) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } else if (docEl.requestFullscreen) {
+      await docEl.requestFullscreen();
+    } else if (docEl.webkitRequestFullscreen) {
+      docEl.webkitRequestFullscreen();
+    }
+  } catch (e) { /* navegador bloqueou tela cheia */ }
+  updateFullscreenBtn();
+  setTimeout(fitRoundCards, 140);
+}
+
+if (els.fullscreenBtn) {
+  if (!document.fullscreenEnabled && !document.webkitFullscreenEnabled) {
+    els.fullscreenBtn.hidden = true;
+  }
+  els.fullscreenBtn.addEventListener('click', toggleFullscreen);
+  document.addEventListener('fullscreenchange', () => { updateFullscreenBtn(); fitRoundCards(); });
+  document.addEventListener('webkitfullscreenchange', () => { updateFullscreenBtn(); fitRoundCards(); });
+}
+
+/* Suporte a 2 controles USB / buzzers (Gamepad API: 0 = Azul, 1 = Vermelho) */
+let gamepadRafId = null;
+const prevGamepadPressed = { 0: [false, false, false, false], 1: [false, false, false, false] };
+
+function pollGamepads() {
+  gamepadRafId = null;
+  if (els.gameScreen.hidden || typeof navigator.getGamepads !== 'function') return;
+  let pads = [];
+  try { pads = Array.from(navigator.getGamepads() || []); } catch (e) { return; }
+  let anyConnected = false;
+  [0, 1].forEach((padIndex) => {
+    const pad = pads[padIndex];
+    if (!pad || !pad.connected) {
+      prevGamepadPressed[padIndex] = [false, false, false, false];
+      return;
+    }
+    anyConnected = true;
+    const side = padIndex === 0 ? 'blue' : 'red';
+    for (let slot = 0; slot < 4; slot++) {
+      const btn = pad.buttons && pad.buttons[slot];
+      const pressed = Boolean(btn && (btn.pressed || btn.value > 0.65));
+      if (pressed && !prevGamepadPressed[padIndex][slot]) {
+        triggerSideSlot(side, slot);
+      }
+      prevGamepadPressed[padIndex][slot] = pressed;
+    }
+  });
+  if (anyConnected && !els.gameScreen.hidden) {
+    gamepadRafId = requestAnimationFrame(pollGamepads);
+  }
+}
+
+function ensureGamepadLoop() {
+  if (gamepadRafId || els.gameScreen.hidden || typeof navigator.getGamepads !== 'function') return;
+  gamepadRafId = requestAnimationFrame(pollGamepads);
+}
+
+window.addEventListener('gamepadconnected', (event) => {
+  ensureGamepadLoop();
+  if (!els.gameScreen.hidden && event && event.gamepad) {
+    const sideName = event.gamepad.index === 0 ? state.teamNames.blue : state.teamNames.red;
+    els.roundResult.textContent = 'Controle USB conectado para ' + sideName + '!';
+  }
+});
+
 els.pauseBtn.addEventListener('click', () => togglePause());
 els.resumeBtn.addEventListener('click', () => togglePause(false));
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !els.gameScreen.hidden) togglePause();
+  if (els.gameScreen.hidden || !els.profileOverlay.hidden) return;
+  const action = resolveClassroomKeyAction({
+    key: event.key,
+    code: event.code,
+    ctrlKey: event.ctrlKey,
+    altKey: event.altKey,
+    metaKey: event.metaKey,
+    repeat: event.repeat,
+    targetTag: event.target && event.target.tagName,
+    isContentEditable: Boolean(event.target && event.target.isContentEditable)
+  });
+  if (!action) return;
+  if (action.type === 'pause') {
+    event.preventDefault();
+    togglePause();
+  } else if (action.type === 'fullscreen') {
+    event.preventDefault();
+    toggleFullscreen();
+  } else if (action.type === 'speak') {
+    event.preventDefault();
+    if (typeof speakCurrentRound === 'function') speakCurrentRound();
+  } else if (action.type === 'mute') {
+    event.preventDefault();
+    els.muteBtn.click();
+  } else if (action.type === 'advance') {
+    if (state.roundOver && !els.explanationBox.hidden && !state.paused && !action.isButtonTarget) {
+      event.preventDefault();
+      els.nextBtn.click();
+    }
+  } else if (action.type === 'answer') {
+    if (!state.roundOver && !state.paused) {
+      event.preventDefault();
+      triggerSideSlot(action.side, action.slot);
+    }
+  }
 });
 els.skipBtn.addEventListener('click', () => {
   if (!state.roundOver && !state.paused) finishRound(null, 'skip');
@@ -6472,11 +7060,129 @@ function endGame() {
   els.finalDetail.textContent = detail;
 
   setArenaMoment('final', winner || undefined);
+  renderMatchEndStats();
   renderReview();
   showScreen('end');
   if (winner) {
     playSound('win');
     launchConfetti(winner);
+  }
+}
+
+function renderMatchEndStats() {
+  if (!els.matchHighlights || !els.ropeChartWrap || !els.ropeChartBox) return;
+  const stats = summarizeMatchStats(state.results, state.ropeHistory, state.teamNames, ROPE_LIMIT);
+  els.matchHighlights.innerHTML = '';
+  const badges = [];
+
+  if (stats.fastest) {
+    const sec = (stats.fastest.reactionMs / 1000).toFixed(1).replace('.', ',') + 's';
+    badges.push({
+      label: 'Resposta relâmpago',
+      value: stats.fastest.teamName + ' · ' + sec,
+      sub: 'Rodada ' + stats.fastest.roundNumber,
+      tone: stats.fastest.side
+    });
+  }
+  if (stats.bestStreak && stats.bestStreak.count >= 2) {
+    badges.push({
+      label: 'Maior sequência',
+      value: (stats.bestStreak.tied ? 'Empate · ' : stats.bestStreak.teamName + ' · ') +
+        stats.bestStreak.count + ' seguidas',
+      sub: stats.bestStreak.count >= 3 ? 'Com puxada bônus!' : 'Ritmo forte',
+      tone: stats.bestStreak.tied ? 'gold' : stats.bestStreak.side
+    });
+  }
+  if (stats.played > 0) {
+    const pct = Math.round((stats.answered / stats.played) * 100);
+    const dramaParts = [];
+    if (stats.leadChanges > 0) dramaParts.push(stats.leadChanges + (stats.leadChanges === 1 ? ' virada' : ' viradas'));
+    if (stats.heroSaves > 0) dramaParts.push(stats.heroSaves + (stats.heroSaves === 1 ? ' defesa heroica' : ' defesas heroicas'));
+    badges.push({
+      label: 'Aproveitamento da turma',
+      value: stats.answered + ' de ' + stats.played + ' rodadas (' + pct + '%)',
+      sub: dramaParts.length ? dramaParts.join(' · ') : (stats.needsReviewRounds.length
+        ? stats.needsReviewRounds.length + ' para reforçar na revisão abaixo'
+        : 'Aproveitamento impecável!'),
+      tone: 'gold'
+    });
+  }
+
+  badges.forEach((b) => {
+    const card = document.createElement('div');
+    card.className = 'highlight-badge highlight-' + b.tone;
+    const lbl = document.createElement('span');
+    lbl.className = 'highlight-label';
+    lbl.textContent = b.label;
+    const val = document.createElement('strong');
+    val.className = 'highlight-value';
+    val.textContent = b.value;
+    const sub = document.createElement('small');
+    sub.className = 'highlight-sub';
+    sub.textContent = b.sub;
+    card.append(lbl, val, sub);
+    els.matchHighlights.appendChild(card);
+  });
+  els.matchHighlights.hidden = badges.length === 0;
+
+  els.ropeChartBox.innerHTML = '';
+  if (stats.chart.points.length >= 2) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const { width, height, midY, padX, padY, points } = stats.chart;
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    svg.setAttribute('class', 'rope-chart-svg');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Gráfico de evolução da corda ao longo das rodadas');
+
+    const blueZone = document.createElementNS(ns, 'rect');
+    blueZone.setAttribute('x', String(padX));
+    blueZone.setAttribute('y', String(padY));
+    blueZone.setAttribute('width', String(width - padX * 2));
+    blueZone.setAttribute('height', String((height - padY * 2) / 2));
+    blueZone.setAttribute('fill', 'rgba(47, 123, 255, 0.14)');
+    blueZone.setAttribute('rx', '6');
+
+    const redZone = document.createElementNS(ns, 'rect');
+    redZone.setAttribute('x', String(padX));
+    redZone.setAttribute('y', String(midY));
+    redZone.setAttribute('width', String(width - padX * 2));
+    redZone.setAttribute('height', String((height - padY * 2) / 2));
+    redZone.setAttribute('fill', 'rgba(240, 68, 56, 0.14)');
+    redZone.setAttribute('rx', '6');
+
+    const centerLine = document.createElementNS(ns, 'line');
+    centerLine.setAttribute('x1', String(padX));
+    centerLine.setAttribute('x2', String(width - padX));
+    centerLine.setAttribute('y1', String(midY));
+    centerLine.setAttribute('y2', String(midY));
+    centerLine.setAttribute('stroke', 'rgba(255,255,255,0.45)');
+    centerLine.setAttribute('stroke-dasharray', '5 5');
+    centerLine.setAttribute('stroke-width', '1.5');
+
+    const poly = document.createElementNS(ns, 'polyline');
+    poly.setAttribute('fill', 'none');
+    poly.setAttribute('stroke', '#f5b301');
+    poly.setAttribute('stroke-width', '3.2');
+    poly.setAttribute('stroke-linecap', 'round');
+    poly.setAttribute('stroke-linejoin', 'round');
+    poly.setAttribute('points', points.map((p) => p.x + ',' + p.y).join(' '));
+
+    svg.append(blueZone, redZone, centerLine, poly);
+    points.forEach((p) => {
+      const dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('cx', String(p.x));
+      dot.setAttribute('cy', String(p.y));
+      dot.setAttribute('r', p.index === points.length - 1 ? '5' : '3.6');
+      dot.setAttribute('fill', p.rope < 0 ? '#5ea1ff' : (p.rope > 0 ? '#ff7b72' : '#ffe08a'));
+      dot.setAttribute('stroke', '#0d183f');
+      dot.setAttribute('stroke-width', '1.5');
+      svg.appendChild(dot);
+    });
+    els.ropeChartBox.appendChild(svg);
+    els.ropeChartWrap.hidden = false;
+  } else {
+    els.ropeChartWrap.hidden = true;
   }
 }
 
@@ -6604,6 +7310,10 @@ els.newThemeBtn.addEventListener('click', () => {
   showScreen('setup');
   els.topicInput.focus();
 });
+
+if (els.printSummaryBtn) {
+  els.printSummaryBtn.addEventListener('click', () => window.print());
+}
 
 /* ---------------- conexão, PWA e início ---------------- */
 
@@ -7020,6 +7730,7 @@ function resetSetupFields() {
   if (els.modeSameInput) els.modeSameInput.checked = false;
   if (els.explanationOffInput) els.explanationOffInput.checked = true;
   if (els.explanationOnInput) els.explanationOnInput.checked = false;
+  if (els.accessCodeInput) els.accessCodeInput.value = '';
   setCharacterPack('classico');
   updateQuestionModeHint();
   updateExplanationHint();
@@ -7033,6 +7744,9 @@ function enterProfileExperience() {
   updateMuteBtn();
   resetSetupFields();
   loadCustomImages();
+  if (els.accessCodeInput) {
+    els.accessCodeInput.value = profileStorageGet(ACCESS_CODE_KEY) || '';
+  }
   restoreSetupDraft();
   applyCharacterPack(selectedCharacterPack());
   updatePackHint();
