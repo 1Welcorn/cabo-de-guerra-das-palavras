@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="pt-BR" data-asset-version="v31-pacotes-personagens-1">
+<html lang="pt-BR" data-asset-version="v36-cabeca-rigida-hd-1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e o conteúdo principal e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
   <meta name="theme-color" content="#101c42">
   <title>Cabo de Guerra das Palavras</title>
-  <link rel="manifest" href="manifest.webmanifest?v=v31-pacotes-personagens-1">
-  <link rel="icon" href="icon.svg?v=v31-pacotes-personagens-1" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg?v=v31-pacotes-personagens-1">
-  <link rel="stylesheet" href="styles.css?v=v31-pacotes-personagens-1">
+  <link rel="manifest" href="manifest.webmanifest?v=v36-cabeca-rigida-hd-1">
+  <link rel="icon" href="icon.svg?v=v36-cabeca-rigida-hd-1" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg?v=v36-cabeca-rigida-hd-1">
+  <link rel="stylesheet" href="styles.css?v=v36-cabeca-rigida-hd-1">
   <script>
     /* Autocorreção de mistura de versões: se um service worker antigo
        entregar CSS de outra versão para este HTML (fundo claro com
        arena nova), limpa os caches uma única vez e recarrega. Só
        online, para nunca destruir o app shell offline. */
     (function () {
-      var expected = 'v31-pacotes-personagens-1';
+      var expected = 'v36-cabeca-rigida-hd-1';
       try {
         var loaded = getComputedStyle(document.documentElement)
           .getPropertyValue('--cabo-asset-version').trim();
@@ -82,51 +82,40 @@
 
   <main>
     <!-- ===================== TELA DO PROFESSOR ===================== -->
-    <section id="setupScreen" class="screen" aria-labelledby="setupTitle">
+    <section id="setupScreen" class="screen" aria-labelledby="setupTitle" data-active-tab="ia">
       <div class="hero-arena">
-        <p class="hero-band"><span class="hero-band-blue">Azul</span> × <span class="hero-band-red">Vermelho</span> · Quem puxa a corda?</p>
-        <svg class="hero-scene" viewBox="0 0 920 250" aria-hidden="true" focusable="false">
-          <defs>
-            <linearGradient id="heroSky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#1d3a7a"/>
-              <stop offset="1" stop-color="#101c42"/>
-            </linearGradient>
-            <linearGradient id="heroGrass" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#37b24d"/>
-              <stop offset="1" stop-color="#1e6b2e"/>
-            </linearGradient>
-          </defs>
-          <rect width="920" height="250" fill="url(#heroSky)"/>
-          <g fill="#ffffff" opacity="0.55">
-            <circle cx="70" cy="34" r="3"/><circle cx="210" cy="20" r="2.4"/>
-            <circle cx="390" cy="40" r="2.8"/><circle cx="540" cy="24" r="2.2"/>
-            <circle cx="700" cy="38" r="3"/><circle cx="850" cy="22" r="2.4"/>
-          </g>
-          <ellipse cx="150" cy="196" rx="280" ry="52" fill="#17305f"/>
-          <ellipse cx="790" cy="196" rx="280" ry="52" fill="#17305f"/>
-          <rect y="182" width="920" height="68" fill="url(#heroGrass)"/>
-          <g fill="#ffffff" opacity="0.07">
-            <polygon points="60,182 170,182 130,250 0,250"/>
-            <polygon points="300,182 410,182 370,250 240,250"/>
-            <polygon points="540,182 650,182 610,250 480,250"/>
-            <polygon points="780,182 890,182 850,250 720,250"/>
-          </g>
-          <line x1="460" y1="158" x2="460" y2="250" stroke="#ffffff" stroke-width="5" stroke-dasharray="12 10" opacity="0.85"/>
-          <line x1="120" y1="150" x2="800" y2="150" stroke="#c79a5b" stroke-width="10" stroke-linecap="round"/>
-          <line x1="120" y1="150" x2="800" y2="150" stroke="#9c6f33" stroke-width="10" stroke-linecap="round" stroke-dasharray="16 14"/>
-          <g class="tug-team tug-team-blue">
-            <use href="#tugPlayer" x="40" y="88" width="138" height="129" style="--shirt:#2f7bff;--skin:#f6c79b"/>
-            <use href="#tugPlayer" x="150" y="88" width="138" height="129" style="--shirt:#1d6fe0;--skin:#c68642"/>
-            <use href="#tugPlayer" x="260" y="88" width="138" height="129" style="--shirt:#4d94ff;--skin:#8d5524"/>
-          </g>
-          <g class="tug-team tug-team-red">
-            <g transform="translate(880 88) scale(-1 1)"><use href="#tugPlayer" width="138" height="129" style="--shirt:#f04438;--skin:#f6c79b"/></g>
-            <g transform="translate(770 88) scale(-1 1)"><use href="#tugPlayer" width="138" height="129" style="--shirt:#d92b2b;--skin:#c68642"/></g>
-            <g transform="translate(660 88) scale(-1 1)"><use href="#tugPlayer" width="138" height="129" style="--shirt:#ff6b5e;--skin:#8d5524"/></g>
-          </g>
-          <path d="M441 150 h38 l-19 32 z" fill="#f5b301"/>
-          <circle cx="460" cy="150" r="8" fill="#f5b301" stroke="#fff3c4" stroke-width="3"/>
-        </svg>
+        <div class="hero-top-bar">
+          <p class="hero-band">
+            <span id="heroBlueName" class="hero-band-blue">Time Azul</span> ×
+            <span id="heroRedName" class="hero-band-red">Time Vermelho</span>
+            <span class="hero-band-sub">· Quem puxa a corda?</span>
+          </p>
+          <div class="hero-top-actions">
+            <div id="visualStyleBar" class="visual-style-bar" role="group" aria-label="Comparar estilo visual da arena">
+              <span class="visual-style-label">Visual:</span>
+              <button type="button" class="visual-style-btn active" data-visual-style="hd" aria-pressed="true">Ilustrado HD</button>
+              <button type="button" class="visual-style-btn" data-visual-style="3d" aria-pressed="false">Arena 3D</button>
+              <button type="button" class="visual-style-btn" data-visual-style="vetor" aria-pressed="false">Vetor 2.5D</button>
+            </div>
+            <button id="heroQuickDemoBtn" class="hero-demo-btn" type="button">Jogar demonstração rápida</button>
+          </div>
+        </div>
+        <div id="heroArenaHost" class="hero-arena-host" aria-hidden="true">
+          <svg class="hero-scene" viewBox="0 0 920 250" aria-hidden="true" focusable="false">
+            <rect width="920" height="250" fill="#14265a"/>
+          </svg>
+        </div>
+        <div class="hero-pack-bar" aria-label="Testar pacotes de personagens na arena">
+          <span class="hero-pack-label">Personagens na arena:</span>
+          <div id="heroPackPills" class="hero-pack-pills">
+            <button type="button" class="hero-pack-pill active" data-hero-pack="classico">Clássico</button>
+            <button type="button" class="hero-pack-pill" data-hero-pack="piratas">Piratas × Ninjas</button>
+            <button type="button" class="hero-pack-pill" data-hero-pack="robos">Robôs × Dinos</button>
+            <button type="button" class="hero-pack-pill" data-hero-pack="astronautas">Astronautas × Aliens</button>
+            <button type="button" class="hero-pack-pill" data-hero-pack="animais">Gatos × Cães</button>
+            <button type="button" class="hero-pack-pill" data-hero-pack="personalizados">Minhas imagens</button>
+          </div>
+        </div>
       </div>
 
       <div id="profileWelcome" class="profile-welcome" hidden>
@@ -135,60 +124,78 @@
         <button id="profileWelcomeBtn" class="secondary-btn" type="button">Dar nome ao meu perfil</button>
       </div>
 
-      <nav class="quick-nav" aria-label="Ir para uma seção da tela inicial">
-        <a class="quick-nav-chip" href="#iaCard">Partida com IA</a>
-        <a class="quick-nav-chip" href="#uploadCard">Enviar planilha</a>
-        <a class="quick-nav-chip" href="#bankCard">Banco offline</a>
-        <a class="quick-nav-chip" href="#sheetsCard">Planilha conectada</a>
-        <button id="profileQuickBtn" class="quick-nav-chip" type="button">Meu perfil</button>
-      </nav>
+      <div id="setupTabs" class="setup-tabs" role="tablist" aria-label="Áreas da tela do professor">
+        <button id="tabIaBtn" class="setup-tab active" type="button" role="tab" aria-selected="true" aria-controls="iaCard" data-setup-tab="ia">
+          <span class="setup-tab-icon" aria-hidden="true">✨</span>
+          <span>Criar com IA</span>
+        </button>
+        <button id="tabBancosBtn" class="setup-tab" type="button" role="tab" aria-selected="false" aria-controls="bankCard" data-setup-tab="bancos">
+          <span class="setup-tab-icon" aria-hidden="true">📚</span>
+          <span>Bancos Offline</span>
+          <span id="tabBankCountBadge" class="tab-count-badge">5</span>
+        </button>
+        <button id="tabPlanilhasBtn" class="setup-tab" type="button" role="tab" aria-selected="false" aria-controls="sheetsTabWrap" data-setup-tab="planilhas">
+          <span class="setup-tab-icon" aria-hidden="true">📊</span>
+          <span>Planilhas &amp; Importação</span>
+        </button>
+        <button id="tabAjudaBtn" class="setup-tab" type="button" role="tab" aria-selected="false" aria-controls="howCard" data-setup-tab="ajuda">
+          <span class="setup-tab-icon" aria-hidden="true">⌨️</span>
+          <span>Como Jogar &amp; Atalhos</span>
+        </button>
+        <button id="profileQuickBtn" class="setup-tab setup-tab-profile" type="button">
+          <span class="setup-tab-icon" aria-hidden="true">👤</span>
+          <span>Meu perfil</span>
+        </button>
+      </div>
 
-      <div id="iaCard" class="setup-card">
-        <h2 id="setupTitle">Monte a partida com IA</h2>
-        <p class="lead">Escreva o <strong>tema</strong> (o cenário da aula) e o <strong>conteúdo principal</strong> (o que os alunos devem aprender) e a IA monta as perguntas. Elas <strong>não entram no jogo sozinhas</strong>: você revisa, edita e aprova cada questão antes de iniciar — e pode levar as aprovadas para a sua planilha. Sem internet? Use o <strong>banco de perguntas (offline)</strong> logo abaixo.</p>
+      <div id="iaCard" class="setup-card setup-tab-panel" data-tab-panel="ia">
+        <div class="card-head-compact">
+          <h2 id="setupTitle">Monte a partida com IA</h2>
+          <p class="lead">Informe o <strong>tema</strong> (cenário) e/ou o <strong>conteúdo principal</strong> (alvo de aprendizagem). Você <strong>revisa e aprova</strong> cada questão antes de iniciar.</p>
+        </div>
 
         <div id="offlineNotice" class="offline-notice" hidden>
-          <strong>Você está offline.</strong> A geração com IA precisa de internet e a sincronização automática com o Google Sheets fica aguardando a conexão voltar, mas os bancos já salvos neste aparelho funcionam normalmente.
+          <strong>Você está offline.</strong> A geração com IA precisa de internet e a sincronização automática com o Google Sheets fica aguardando a conexão voltar, mas a aba <strong>Bancos Offline</strong> funciona normalmente.
         </div>
 
         <div id="aiConfigNotice" class="ai-config-notice" role="status" hidden>
           <strong>IA ainda não configurada neste site.</strong>
           Os bancos offline, o envio de planilha e a planilha conectada funcionam normalmente.
-          Para ativar, o dono do site cria uma chave em dev.meta.ai (API keys) e cadastra na Vercel como MODEL_API_KEY — ou usa OPENAI_API_KEY/GEMINI_API_KEY.
-          Se clicar em gerar, o jogo explica o passo a passo — e o tema e o conteúdo que você digitar ficam guardados.
+          Para ativar, o dono do site cadastra <code>MODEL_API_KEY</code>, <code>OPENAI_API_KEY</code> ou <code>GEMINI_API_KEY</code> na Vercel.
         </div>
 
         <form id="setupForm" method="post" novalidate>
           <div class="grid-2 lesson-fields">
             <label class="field">
-              <span>Tema da atividade</span>
+              <span>Tema da atividade (cenário)</span>
               <input id="topicInput" name="topic" type="text" maxlength="120"
                      placeholder="Ex.: Sistema Solar"
                      autocomplete="off" aria-describedby="topicContentHelp">
             </label>
 
             <label class="field">
-              <span>Conteúdo principal — o que os alunos devem aprender</span>
+              <span>Conteúdo principal (o que aprender)</span>
               <input id="contentInput" name="content" type="text" maxlength="120"
                      placeholder="Ex.: Present Perfect"
                      autocomplete="off" aria-describedby="topicContentHelp">
             </label>
           </div>
-          <p id="topicContentHelp" class="field-help">
-            O <strong>tema</strong> é o cenário da lição e o <strong>conteúdo</strong> é o alvo principal:
-            com <strong>Sistema Solar + Present Perfect</strong>, os alunos aprendem o Present Perfect
-            dentro de situações sobre planetas e missões espaciais — primeiro compreendendo textos e
-            situações, depois percebendo padrões, aplicando em contextos novos e só então consolidando
-            a forma. A ideia é aprender jogando, sem precisar saber tudo antes: não vira só um quiz de
-            fatos sobre o Sistema Solar nem uma lista de lacunas gramaticais. Pode preencher os dois ou só um deles.
-          </p>
+          <details class="topic-help-details">
+            <summary id="topicContentHelp">Pode preencher os dois (ex.: <strong>Sistema Solar + Present Perfect</strong>) ou só um deles — entenda como a IA combina</summary>
+            <p class="field-help">
+              O <strong>tema</strong> é o cenário da lição e o <strong>conteúdo</strong> é o alvo principal:
+              os alunos aprendem o conteúdo dentro de situações sobre o tema — primeiro compreendendo textos e
+              situações, depois percebendo padrões, aplicando em contextos novos e só então consolidando
+              a forma. A ideia é aprender jogando, sem precisar saber tudo antes.
+            </p>
+          </details>
 
           <div class="chips" aria-label="Ideias rápidas de tema">
             <span class="chips-label">Ideias rápidas:</span>
             <div id="ideaChips" class="chips-row"></div>
           </div>
 
-          <div class="grid-2">
+          <div class="grid-3-compact">
             <label class="field">
               <span>Turma / faixa etária</span>
               <select id="gradeSelect" name="grade">
@@ -199,6 +206,18 @@
                 <option>8º ao 9º ano (13–15 anos)</option>
                 <option>Ensino médio (15–18 anos)</option>
                 <option>Adultos</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Número de perguntas</span>
+              <select id="countSelect" name="count">
+                <option value="6">6 perguntas</option>
+                <option value="8">8 perguntas</option>
+                <option value="10" selected>10 perguntas</option>
+                <option value="12">12 perguntas</option>
+                <option value="15">15 perguntas</option>
+                <option value="20">20 perguntas</option>
               </select>
             </label>
 
@@ -223,141 +242,147 @@
               </div>
               <p id="difficultyHint" class="field-help difficulty-hint" role="status" aria-live="polite"></p>
             </fieldset>
-
-            <label class="field">
-              <span>Número de perguntas</span>
-              <select id="countSelect" name="count">
-                <option value="6">6 perguntas</option>
-                <option value="8">8 perguntas</option>
-                <option value="10" selected>10 perguntas</option>
-                <option value="12">12 perguntas</option>
-                <option value="15">15 perguntas</option>
-                <option value="20">20 perguntas</option>
-              </select>
-            </label>
-
-            <label class="field">
-              <span>Tempo por rodada</span>
-              <select id="timeSelect" name="timePerRound">
-                <option value="15">15 segundos</option>
-                <option value="20">20 segundos</option>
-                <option value="30" selected>30 segundos</option>
-                <option value="45">45 segundos</option>
-                <option value="60">60 segundos</option>
-              </select>
-            </label>
-
-            <label class="field">
-              <span>Nome do time azul</span>
-              <input id="blueNameInput" name="blueName" type="text" maxlength="30" value="Time Azul" autocomplete="off">
-            </label>
-
-            <label class="field">
-              <span>Nome do time vermelho</span>
-              <input id="redNameInput" name="redName" type="text" maxlength="30" value="Time Vermelho" autocomplete="off">
-            </label>
           </div>
 
-          <fieldset class="question-mode-field">
-            <legend>Como as perguntas aparecem na partida</legend>
-            <div class="question-mode-options">
-              <label class="question-mode-option">
-                <input id="modeDifferentInput" type="radio" name="questionMode" value="diferentes" checked>
-                <span><strong>Perguntas diferentes por time</strong>
-                <small>Cada lado responde à sua questão ao mesmo tempo — ninguém cola e a turma vê o dobro de perguntas.</small></span>
-              </label>
-              <label class="question-mode-option">
-                <input id="modeSameInput" type="radio" name="questionMode" value="mesma">
-                <span><strong>Mesma pergunta para os dois times</strong>
-                <small>Um comando único e grande no centro; cada time responde nas suas alternativas, embaralhadas de forma diferente.</small></span>
-              </label>
-            </div>
-            <p id="questionModeHint" class="field-help question-mode-hint" role="status" aria-live="polite"></p>
-          </fieldset>
+          <details id="matchRulesDetails" class="match-rules-drawer">
+            <summary class="match-rules-summary">
+              <span class="match-rules-title">⚙️ Opções da partida, times e personagens</span>
+              <span id="matchRulesPills" class="match-rules-pills"></span>
+            </summary>
+            <div class="match-rules-body">
+              <div class="grid-3-compact">
+                <label class="field">
+                  <span>Tempo por rodada</span>
+                  <select id="timeSelect" name="timePerRound">
+                    <option value="15">15 segundos</option>
+                    <option value="20">20 segundos</option>
+                    <option value="30" selected>30 segundos</option>
+                    <option value="45">45 segundos</option>
+                    <option value="60">60 segundos</option>
+                  </select>
+                </label>
 
-          <fieldset class="question-mode-field">
-            <legend>Explicação entre rodadas</legend>
-            <div class="question-mode-options">
-              <label class="question-mode-option">
-                <input id="explanationOffInput" type="radio" name="explanationBetweenRounds" value="desligada" checked>
-                <span><strong>Desligada (jogo dinâmico)</strong>
-                <small>Sem faixa de explicação: quem acertou aparece, a corda puxa e a próxima rodada entra sozinha em ~2 segundos. As explicações ficam na revisão final.</small></span>
-              </label>
-              <label class="question-mode-option">
-                <input id="explanationOnInput" type="radio" name="explanationBetweenRounds" value="ligada">
-                <span><strong>Ligada</strong>
-                <small>A faixa de explicação aparece ao fim de cada rodada e o jogo só continua quando você clicar em “Próxima rodada”.</small></span>
-              </label>
-            </div>
-            <p id="explanationHint" class="field-help question-mode-hint" role="status" aria-live="polite"></p>
-          </fieldset>
+                <label class="field">
+                  <span>Nome do time azul</span>
+                  <input id="blueNameInput" name="blueName" type="text" maxlength="30" value="Time Azul" autocomplete="off">
+                </label>
 
-
-          <fieldset class="question-mode-field pack-field">
-            <legend>Personagens da arena</legend>
-            <div class="pack-options">
-              <label class="pack-option">
-                <input id="packClassicoInput" type="radio" name="characterPack" value="classico" checked>
-                <span><strong>Clássico</strong><small>Os bonecos de sempre, azul × vermelho.</small></span>
-              </label>
-              <label class="pack-option">
-                <input id="packPiratasInput" type="radio" name="characterPack" value="piratas">
-                <span><strong>Piratas × Ninjas</strong><small>Azul de pirata, vermelho de ninja.</small></span>
-              </label>
-              <label class="pack-option">
-                <input id="packRobosInput" type="radio" name="characterPack" value="robos">
-                <span><strong>Robôs × Dinossauros</strong><small>Azul de robô, vermelho de dinossauro.</small></span>
-              </label>
-              <label class="pack-option">
-                <input id="packAstronautasInput" type="radio" name="characterPack" value="astronautas">
-                <span><strong>Astronautas × Alienígenas</strong><small>Azul de astronauta, vermelho de alienígena.</small></span>
-              </label>
-              <label class="pack-option">
-                <input id="packAnimaisInput" type="radio" name="characterPack" value="animais">
-                <span><strong>Animais</strong><small>Gatos azuis × cachorros vermelhos.</small></span>
-              </label>
-              <label class="pack-option">
-                <input id="packPersonalizadosInput" type="radio" name="characterPack" value="personalizados">
-                <span><strong>Personalizados (minhas imagens)</strong><small>Uma imagem sua para cada time.</small></span>
-              </label>
-            </div>
-            <p id="packHint" class="field-help question-mode-hint" role="status" aria-live="polite"></p>
-            <div id="customPackPanel" class="custom-pack-panel" hidden>
-              <p class="settings-note"><strong>As imagens ficam só neste aparelho, no seu perfil.</strong>
-              Elas não são enviadas para servidor nenhum, não entram na planilha e somem se você apagar o perfil.
-              PNG com fundo transparente funciona (vira adesivo redondo); foto também. A imagem vira a cabeça dos
-              três bonecos do time, com o corpo articulado puxando a corda.</p>
-              <div class="custom-pack-grid">
-                <div class="custom-pack-side custom-pack-blue">
-                  <strong>Time azul</strong>
-                  <div id="customBlueDrop" class="custom-drop" role="button" tabindex="0"
-                       aria-label="Enviar imagem do time azul">
-                    <img id="customBluePreview" class="custom-preview" alt="" hidden>
-                    <span id="customBlueEmpty">Arraste a imagem aqui<br>ou toque para escolher</span>
-                  </div>
-                  <div class="custom-pack-actions">
-                    <button id="customBlueBtn" class="secondary-btn" type="button">Enviar imagem azul</button>
-                    <button id="customBlueRemoveBtn" class="ghost-btn" type="button" hidden>Remover</button>
-                  </div>
-                  <input id="customBlueFile" type="file" hidden accept="image/png,image/jpeg,image/webp">
-                </div>
-                <div class="custom-pack-side custom-pack-red">
-                  <strong>Time vermelho</strong>
-                  <div id="customRedDrop" class="custom-drop" role="button" tabindex="0"
-                       aria-label="Enviar imagem do time vermelho">
-                    <img id="customRedPreview" class="custom-preview" alt="" hidden>
-                    <span id="customRedEmpty">Arraste a imagem aqui<br>ou toque para escolher</span>
-                  </div>
-                  <div class="custom-pack-actions">
-                    <button id="customRedBtn" class="secondary-btn" type="button">Enviar imagem vermelha</button>
-                    <button id="customRedRemoveBtn" class="ghost-btn" type="button" hidden>Remover</button>
-                  </div>
-                  <input id="customRedFile" type="file" hidden accept="image/png,image/jpeg,image/webp">
-                </div>
+                <label class="field">
+                  <span>Nome do time vermelho</span>
+                  <input id="redNameInput" name="redName" type="text" maxlength="30" value="Time Vermelho" autocomplete="off">
+                </label>
               </div>
-              <p id="customPackStatus" class="status" role="status" aria-live="polite"></p>
+
+              <fieldset class="question-mode-field">
+                <legend>Como as perguntas aparecem na partida</legend>
+                <div class="question-mode-options">
+                  <label class="question-mode-option">
+                    <input id="modeDifferentInput" type="radio" name="questionMode" value="diferentes" checked>
+                    <span><strong>Perguntas diferentes por time</strong>
+                    <small>Cada lado responde à sua questão ao mesmo tempo — ninguém cola e a turma vê o dobro de perguntas.</small></span>
+                  </label>
+                  <label class="question-mode-option">
+                    <input id="modeSameInput" type="radio" name="questionMode" value="mesma">
+                    <span><strong>Mesma pergunta para os dois times</strong>
+                    <small>Um comando único e grande no centro; cada time responde nas suas alternativas, embaralhadas de forma diferente.</small></span>
+                  </label>
+                </div>
+                <p id="questionModeHint" class="field-help question-mode-hint" role="status" aria-live="polite"></p>
+              </fieldset>
+
+              <fieldset class="question-mode-field">
+                <legend>Explicação entre rodadas</legend>
+                <div class="question-mode-options">
+                  <label class="question-mode-option">
+                    <input id="explanationOffInput" type="radio" name="explanationBetweenRounds" value="desligada" checked>
+                    <span><strong>Desligada (jogo dinâmico)</strong>
+                    <small>Sem faixa de explicação: quem acertou aparece, a corda puxa e a próxima rodada entra sozinha em ~2 segundos. As explicações ficam na revisão final.</small></span>
+                  </label>
+                  <label class="question-mode-option">
+                    <input id="explanationOnInput" type="radio" name="explanationBetweenRounds" value="ligada">
+                    <span><strong>Ligada</strong>
+                    <small>A faixa de explicação aparece ao fim de cada rodada e o jogo só continua quando você clicar em “Próxima rodada”.</small></span>
+                  </label>
+                </div>
+                <p id="explanationHint" class="field-help question-mode-hint" role="status" aria-live="polite"></p>
+              </fieldset>
+
+              <fieldset class="question-mode-field pack-field">
+                <legend>Personagens da arena</legend>
+                <div class="pack-options">
+                  <label class="pack-option">
+                    <input id="packClassicoInput" type="radio" name="characterPack" value="classico" checked>
+                    <span><strong>Clássico</strong><small>Os bonecos de sempre, azul × vermelho.</small></span>
+                  </label>
+                  <label class="pack-option">
+                    <input id="packPiratasInput" type="radio" name="characterPack" value="piratas">
+                    <span><strong>Piratas × Ninjas</strong><small>Azul de pirata, vermelho de ninja.</small></span>
+                  </label>
+                  <label class="pack-option">
+                    <input id="packRobosInput" type="radio" name="characterPack" value="robos">
+                    <span><strong>Robôs × Dinossauros</strong><small>Azul de robô, vermelho de dinossauro.</small></span>
+                  </label>
+                  <label class="pack-option">
+                    <input id="packAstronautasInput" type="radio" name="characterPack" value="astronautas">
+                    <span><strong>Astronautas × Alienígenas</strong><small>Azul de astronauta, vermelho de alienígena.</small></span>
+                  </label>
+                  <label class="pack-option">
+                    <input id="packAnimaisInput" type="radio" name="characterPack" value="animais">
+                    <span><strong>Animais</strong><small>Gatos azuis × cachorros vermelhos.</small></span>
+                  </label>
+                  <label class="pack-option">
+                    <input id="packPersonalizadosInput" type="radio" name="characterPack" value="personalizados">
+                    <span><strong>Personalizados (minhas imagens)</strong><small>Uma imagem sua para cada time.</small></span>
+                  </label>
+                </div>
+                <p id="packHint" class="field-help question-mode-hint" role="status" aria-live="polite"></p>
+                <div id="customPackPanel" class="custom-pack-panel" hidden>
+                  <p class="settings-note"><strong>As imagens ficam só neste aparelho, no seu perfil.</strong>
+                  Elas não são enviadas para servidor nenhum, não entram na planilha e somem se você apagar o perfil.
+                  PNG com fundo transparente funciona (vira adesivo redondo); foto também. A imagem vira a cabeça dos
+                  três bonecos do time, com o corpo articulado puxando a corda.</p>
+                  <div class="custom-pack-grid">
+                    <div class="custom-pack-side custom-pack-blue">
+                      <strong>Time azul</strong>
+                      <div id="customBlueDrop" class="custom-drop" role="button" tabindex="0"
+                           aria-label="Enviar imagem do time azul">
+                        <img id="customBluePreview" class="custom-preview" alt="" hidden>
+                        <span id="customBlueEmpty">Arraste a imagem aqui<br>ou toque para escolher</span>
+                      </div>
+                      <div class="custom-pack-actions">
+                        <button id="customBlueBtn" class="secondary-btn" type="button">Enviar imagem azul</button>
+                        <button id="customBlueRemoveBtn" class="ghost-btn" type="button" hidden>Remover</button>
+                      </div>
+                      <input id="customBlueFile" type="file" hidden accept="image/png,image/jpeg,image/webp">
+                    </div>
+                    <div class="custom-pack-side custom-pack-red">
+                      <strong>Time vermelho</strong>
+                      <div id="customRedDrop" class="custom-drop" role="button" tabindex="0"
+                           aria-label="Enviar imagem do time vermelho">
+                        <img id="customRedPreview" class="custom-preview" alt="" hidden>
+                        <span id="customRedEmpty">Arraste a imagem aqui<br>ou toque para escolher</span>
+                      </div>
+                      <div class="custom-pack-actions">
+                        <button id="customRedBtn" class="secondary-btn" type="button">Enviar imagem vermelha</button>
+                        <button id="customRedRemoveBtn" class="ghost-btn" type="button" hidden>Remover</button>
+                      </div>
+                      <input id="customRedFile" type="file" hidden accept="image/png,image/jpeg,image/webp">
+                    </div>
+                  </div>
+                  <p id="customPackStatus" class="status" role="status" aria-live="polite"></p>
+                </div>
+              </fieldset>
             </div>
-          </fieldset>
+          </details>
+
+          <div id="accessCodeWrap" class="field access-code-wrap" hidden>
+            <label class="field">
+              <span>Código do professor (exigido neste site para usar a IA)</span>
+              <input id="accessCodeInput" name="accessCode" type="password" maxlength="120"
+                     autocomplete="off" placeholder="Digite o código configurado pelo dono do site">
+            </label>
+            <p class="field-help">O código fica salvo só neste aparelho, dentro do seu perfil. Os bancos offline e planilhas funcionam sem código.</p>
+          </div>
 
           <button id="generateBtn" class="primary-btn" type="submit">
             <span id="generateBtnText">Gerar partida com IA</span>
@@ -378,146 +403,162 @@
         </form>
       </div>
 
-      <div id="uploadCard" class="setup-card">
-        <div class="upload-panel" aria-labelledby="uploadTitle">
-          <h2 id="uploadTitle">Enviar planilha do aparelho</h2>
-          <p class="settings-note upload-note">
-            Baixou o modelo e preencheu no Excel, LibreOffice ou Google Sheets? Envie o arquivo aqui mesmo —
-            <strong>não precisa levar para o Drive</strong>. Funciona <strong>offline</strong>: o arquivo é lido
-            <strong>só neste aparelho</strong> e <strong>não é enviado para servidor nenhum</strong>.
-            Os bancos ficam salvos para jogar sem internet.
-          </p>
-          <div id="uploadDropZone" class="upload-dropzone" role="button" tabindex="0"
-               aria-describedby="uploadHelp uploadStatus">
-            <strong>Arraste a planilha preenchida para cá</strong>
-            <span class="upload-dropzone-or">ou</span>
-            <span class="secondary-btn upload-picker-label">Selecionar arquivo</span>
-            <small id="uploadHelp">Aceita <strong>.xlsx</strong> (recomendado) e <strong>.csv</strong>, até 5 MB. No celular, toque para escolher o arquivo.</small>
+      <div id="bankCard" class="setup-card setup-tab-panel" data-tab-panel="bancos" hidden>
+        <div class="bank-card-head">
+          <div>
+            <h2>Banco de perguntas (offline)</h2>
+            <p class="lead">Jogue <strong>sem IA e sem internet</strong> com os bancos prontos, arquivos enviados, planilhas sincronizadas e partidas de IA salvas.</p>
           </div>
-          <input id="uploadFileInput" type="file" hidden multiple
-                 accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
-          <p id="uploadStatus" class="status" role="status" aria-live="polite"></p>
-          <p class="settings-note">
-            O envio guarda uma <strong>cópia do momento</strong> neste aparelho: editar o arquivo depois não atualiza o jogo sozinho.
-            Para editar um banco já enviado, use <strong>“Baixar para editar”</strong> na lista de bancos abaixo,
-            altere a planilha baixada e <strong>envie de volta com o mesmo nome</strong> para atualizar os bancos dele —
-            ou use a planilha conectada do Google Sheets para edição online com sincronização automática.
-          </p>
+          <button id="bankImportShortcutBtn" class="secondary-btn" type="button">Importar planilha (.xlsx / Sheets)</button>
         </div>
-      </div>
-
-      <div id="bankCard" class="setup-card">
-        <h2>Banco de perguntas (offline)</h2>
-        <p class="lead">Jogue <strong>sem IA e sem internet</strong> com os bancos prontos, os enviados de um arquivo, os baixados do Google Sheets e as partidas que a IA já gerou e ficaram salvas neste aparelho. A partida usa o número de perguntas, o tempo por rodada e os nomes dos times escolhidos no cartão “Monte a partida com IA”, no topo da página.</p>
+        <div class="bank-rules-bar">
+          <div class="bank-rules-info">
+            <span class="bank-rules-label">Regras ativas para a partida:</span>
+            <span id="bankRulesSummary" class="bank-rules-summary"></span>
+          </div>
+          <button id="bankEditRulesBtn" class="ghost-btn" type="button">Ajustar regras / personagens</button>
+        </div>
         <p id="bankStatus" class="status" role="status" aria-live="polite"></p>
         <ul id="bankList" class="saved-list"></ul>
       </div>
 
-      <div id="sheetsCard" class="setup-card">
-        <h2>Configurações da planilha</h2>
-        <p class="lead">Aqui fica a <strong>planilha online conectada</strong>: crie a sua a partir do modelo, abra a padrão, baixe o modelo formatado ou conecte uma planilha do <strong>Google Sheets</strong> para sincronizar automaticamente quando houver internet. Prefere sem Drive? Use o cartão <strong>“Enviar planilha do aparelho”</strong> logo acima. Não precisa de chave de API nem de login no jogo.</p>
-
-        <div class="sheet-settings" aria-labelledby="sheetSettingsTitle">
-          <h3 id="sheetSettingsTitle">Planilha padrão</h3>
-          <p id="defaultSheetStatus" class="default-sheet-status" role="status" aria-live="polite">
-            Nenhuma planilha conectada ainda — crie uma nova ou cole o link da sua planilha abaixo para conectar.
-          </p>
-          <div class="sheet-settings-actions">
-            <button id="openDefaultSheetBtn" class="secondary-btn" type="button" disabled
-                    title="Só funciona com uma planilha do Google Sheets conectada pelo link abaixo.">
-              Abrir planilha padrão
-            </button>
-            <a id="createSheetLink" class="secondary-btn link-btn" href="/api/modelo"
-               target="_blank" rel="noopener noreferrer">Criar uma planilha nova</a>
-            <button id="downloadTemplateBtn" class="secondary-btn js-download-template" type="button">
-              Baixar modelo de planilha
-            </button>
+      <div id="sheetsTabWrap" class="setup-tab-panel" data-tab-panel="planilhas" hidden>
+        <div id="uploadCard" class="setup-card">
+          <div class="upload-panel" aria-labelledby="uploadTitle">
+            <h2 id="uploadTitle">Enviar planilha do aparelho (.xlsx ou .csv)</h2>
+            <p class="settings-note upload-note">
+              Baixou o modelo e preencheu no Excel, LibreOffice ou Google Sheets? Envie o arquivo aqui mesmo —
+              <strong>não precisa levar para o Drive</strong>. Funciona <strong>offline</strong>: o arquivo é lido
+              <strong>só neste aparelho</strong> e <strong>não é enviado para servidor nenhum</strong>.
+            </p>
+            <div id="uploadDropZone" class="upload-dropzone" role="button" tabindex="0"
+                 aria-describedby="uploadHelp uploadStatus">
+              <strong>Arraste a planilha preenchida para cá</strong>
+              <span class="upload-dropzone-or">ou</span>
+              <span class="secondary-btn upload-picker-label">Selecionar arquivo</span>
+              <small id="uploadHelp">Aceita <strong>.xlsx</strong> (recomendado) e <strong>.csv</strong>, até 5 MB. No celular, toque para escolher o arquivo.</small>
+            </div>
+            <input id="uploadFileInput" type="file" hidden multiple
+                   accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+            <p id="uploadStatus" class="status" role="status" aria-live="polite"></p>
+            <p class="settings-note">
+              Para editar um banco já enviado, use <strong>“Baixar para editar”</strong> na aba <strong>Bancos Offline</strong>,
+              altere a planilha e <strong>envie de volta com o mesmo nome</strong> para atualizar sem duplicar.
+            </p>
           </div>
-          <p id="defaultSheetHint" class="settings-note default-sheet-hint">
-            “Abrir planilha padrão” só funciona depois de conectar uma planilha do Google Sheets pelo link abaixo
-            (edição online, com sincronização automática quando houver internet). Bancos de arquivo enviado são
-            cópias locais: editam-se com “Baixar para editar” na lista de bancos e reenviando o arquivo.
-          </p>
-          <p class="settings-note">
-            <strong>Criar uma planilha nova</strong> abre o <strong>mesmo modelo formatado</strong> no visualizador do Google,
-            já com o nome padrão <strong>“Banco de Perguntas — Cabo de Guerra das Palavras”</strong> e a estrutura pronta para popular.
-            Na tela do Google, clique em <strong>“Abrir com Planilhas Google”</strong> (ou equivalente): a cópia fica salva no
-            <strong>Drive da sua conta</strong>. Depois compartilhe como <strong>“Qualquer pessoa com o link” (Leitor)</strong>,
-            volte ao jogo e cole o link abaixo para conectar e sincronizar.
-          </p>
-          <p id="createSheetStatus" class="status" role="status" aria-live="polite"></p>
-          <p class="settings-note">
-            O modelo também baixa <strong>formatado e pronto para preencher</strong> (<code>modelo-banco-perguntas.xlsx</code>),
-            com exemplos, colunas largas, listinhas de escolha e uma aba <strong>“Como usar”</strong> explicando tudo —
-            abre bonito no Excel, no LibreOffice e no Google Sheets, com os acentos certinhos.
-            Se o visualizador do Google não abrir como esperado, baixe o modelo e envie ao Drive (ou use
-            <strong>Arquivo → Importar</strong> numa planilha nova).
-          </p>
-          <p class="settings-note template-csv-note">
-            Prefere CSV? <a href="modelo-banco-perguntas.csv" download>Baixar modelo em CSV</a> —
-            também abre com acentos e colunas certos no Excel. O formatado acima é o recomendado.
-            Ou, se quiser começar do zero, <a href="https://sheets.new" target="_blank" rel="noopener noreferrer">abrir uma planilha em branco</a>.
-          </p>
         </div>
 
-        <h3 class="sheets-subtitle">Trazer perguntas do Google Sheets</h3>
-        <ol class="steps-list">
-          <li>Clique em <strong>“Criar uma planilha nova”</strong> acima: o modelo formatado abre no visualizador do Google. Clique em <strong>“Abrir com Planilhas Google”</strong> para a cópia — já com o nome padrão e a estrutura pronta — ficar salva no seu Drive. (Alternativas: baixe o <button class="inline-link-btn js-download-template" type="button">modelo formatado de planilha</button>, preencha e <strong>envie o arquivo direto no app</strong>, no cartão “Enviar planilha do aparelho” acima, sem Drive; ou faça upload dele no Drive / use <strong>Arquivo → Importar</strong> numa planilha nova.)</li>
-          <li>Preencha as perguntas na aba <strong>Perguntas</strong> (a aba <strong>Como usar</strong> do modelo explica cada coluna). Edite à vontade — linhas com nomes diferentes na coluna <strong>Banco</strong> viram bancos separados.</li>
-          <li>Compartilhe a planilha como <strong>“Qualquer pessoa com o link”</strong>, na função <strong>Leitor</strong> (botão Compartilhar).</li>
-          <li>Cole o link da planilha aqui embaixo, ainda com internet, e baixe o banco para este aparelho. A primeira planilha conectada vira a <strong>planilha padrão</strong>; se conectar outra, você pode trocar a padrão no painel “Planilhas conectadas”.</li>
-          <li>Com a sincronização automática ligada, mudanças na planilha chegam sozinhas ao jogo quando houver internet. Sem internet, ele usa a última cópia baixada.</li>
-          <li>Depois disso, na escola sem internet, é só abrir o jogo e escolher o banco na lista acima.</li>
-        </ol>
-        <p class="warning-note"><strong>Atenção:</strong> quem tiver o link da planilha consegue ver as perguntas <em>e as respostas</em>. Não coloque dados pessoais de alunos na planilha e compartilhe o link só com quem deve ver o conteúdo.</p>
+        <div id="sheetsCard" class="setup-card">
+          <h2>Google Sheets conectado (sincronização automática)</h2>
+          <p class="lead">Crie uma planilha a partir do modelo formatado ou cole o link de uma planilha pública do <strong>Google Sheets</strong> para manter seus bancos sincronizados quando houver internet.</p>
 
-        <form id="sheetsForm" method="post" novalidate>
-          <label class="field field-wide">
-            <span>Link da planilha do Google Sheets (ou o ID)</span>
-            <input id="sheetUrlInput" name="sheetUrl" type="text" autocomplete="off" spellcheck="false"
-                   placeholder="https://docs.google.com/spreadsheets/d/…/edit">
-          </label>
-          <div class="grid-2">
-            <label class="field">
-              <span>Nome da aba (opcional)</span>
-              <input id="sheetNameInput" name="sheetName" type="text" maxlength="80" autocomplete="off"
-                     placeholder="Ex.: Página1 — deixe vazio para a primeira aba">
-            </label>
-            <label class="field">
-              <span>Nome do banco (opcional)</span>
-              <input id="bankNameInput" name="bankName" type="text" maxlength="80" autocomplete="off"
-                     placeholder="Usado se a planilha não tiver a coluna Banco">
-            </label>
+          <div class="sheet-settings" aria-labelledby="sheetSettingsTitle">
+            <h3 id="sheetSettingsTitle">Planilha padrão e modelos</h3>
+            <p id="defaultSheetStatus" class="default-sheet-status" role="status" aria-live="polite">
+              Nenhuma planilha conectada ainda — crie uma nova ou cole o link da sua planilha abaixo para conectar.
+            </p>
+            <div class="sheet-settings-actions">
+              <button id="openDefaultSheetBtn" class="secondary-btn" type="button" disabled
+                      title="Só funciona com uma planilha do Google Sheets conectada pelo link abaixo.">
+                Abrir planilha padrão
+              </button>
+              <a id="createSheetLink" class="secondary-btn link-btn" href="/api/modelo"
+                 target="_blank" rel="noopener noreferrer">Criar uma planilha nova</a>
+              <button id="downloadTemplateBtn" class="secondary-btn js-download-template" type="button">
+                Baixar modelo (.xlsx)
+              </button>
+            </div>
+            <p id="createSheetStatus" class="status" role="status" aria-live="polite"></p>
+            <details class="topic-help-details">
+              <summary>Como funciona o modelo formatado e opção em CSV</summary>
+              <p id="defaultSheetHint" class="settings-note default-sheet-hint">
+                “Abrir planilha padrão” abre a planilha do Google Sheets conectada pelo link abaixo.
+                <strong>Criar uma planilha nova</strong> abre o modelo no visualizador do Google — clique em <strong>“Abrir com Planilhas Google”</strong> para salvar no seu Drive, compartilhe como <strong>“Qualquer pessoa com o link” (Leitor)</strong> e cole o link abaixo.
+              </p>
+              <p class="settings-note template-csv-note">
+                Prefere CSV? <a href="modelo-banco-perguntas.csv" download>Baixar modelo em CSV</a> ·
+                Ou <a href="https://sheets.new" target="_blank" rel="noopener noreferrer">abrir uma planilha em branco</a>.
+              </p>
+            </details>
           </div>
-          <label class="checkbox-field" for="autoSyncCheckbox">
-            <input id="autoSyncCheckbox" name="autoSync" type="checkbox" checked>
-            <span>
-              <strong>Manter planilha conectada e sincronizar automaticamente quando houver internet</strong>
-              <small>O link fica guardado só neste aparelho. Ao abrir o jogo, ao voltar a internet e de tempos em tempos, ele confere a planilha e atualiza os bancos salvos; offline, joga com a última cópia. Se desmarcar, importa uma única vez — e, se esta planilha já estiver conectada, a sincronização automática dela fica pausada.</small>
-            </span>
-          </label>
-          <button id="importSheetBtn" class="secondary-btn import-btn" type="submit">Baixar e salvar para jogar offline</button>
-          <p id="sheetStatus" class="status" role="status" aria-live="polite"></p>
-        </form>
 
-        <div id="connectionsPanel" class="connections-panel" hidden>
-          <h3>Planilhas conectadas</h3>
-          <p class="lead connections-lead">Aqui você controla a sincronização de cada planilha, escolhe a padrão, pausa ou desconecta. Desconectar remove o link deste aparelho, mas mantém os bancos já baixados jogáveis offline.</p>
-          <p id="connectionStatus" class="status" role="status" aria-live="polite"></p>
-          <ul id="connectionList" class="saved-list"></ul>
+          <details class="topic-help-details">
+            <summary>Ver passo a passo completo do Google Sheets (6 passos)</summary>
+            <ol class="steps-list">
+              <li>Clique em <strong>“Criar uma planilha nova”</strong> acima (ou baixe o <button class="inline-link-btn js-download-template" type="button">modelo formatado</button>).</li>
+              <li>Preencha as perguntas na aba <strong>Perguntas</strong> (nomes diferentes na coluna <strong>Banco</strong> viram bancos separados).</li>
+              <li>Compartilhe como <strong>“Qualquer pessoa com o link”</strong> → <strong>Leitor</strong>.</li>
+              <li>Cole o link abaixo e clique em <strong>Baixar e salvar para jogar offline</strong>.</li>
+              <li>Com a sincronização automática ligada, mudanças na planilha chegam sozinhas quando houver internet.</li>
+              <li>Na escola sem internet, abra o jogo e escolha o banco na aba <strong>Bancos Offline</strong>.</li>
+            </ol>
+          </details>
+          <p class="warning-note"><strong>Atenção:</strong> quem tiver o link da planilha vê as perguntas <em>e as respostas</em>. Não coloque dados pessoais de alunos.</p>
+
+          <form id="sheetsForm" method="post" novalidate>
+            <label class="field field-wide">
+              <span>Link da planilha do Google Sheets (ou o ID)</span>
+              <input id="sheetUrlInput" name="sheetUrl" type="text" autocomplete="off" spellcheck="false"
+                     placeholder="https://docs.google.com/spreadsheets/d/…/edit">
+            </label>
+            <div class="grid-2">
+              <label class="field">
+                <span>Nome da aba (opcional)</span>
+                <input id="sheetNameInput" name="sheetName" type="text" maxlength="80" autocomplete="off"
+                       placeholder="Ex.: Página1 — deixe vazio para a primeira aba">
+              </label>
+              <label class="field">
+                <span>Nome do banco (opcional)</span>
+                <input id="bankNameInput" name="bankName" type="text" maxlength="80" autocomplete="off"
+                       placeholder="Usado se a planilha não tiver a coluna Banco">
+              </label>
+            </div>
+            <label class="checkbox-field" for="autoSyncCheckbox">
+              <input id="autoSyncCheckbox" name="autoSync" type="checkbox" checked>
+              <span>
+                <strong>Manter planilha conectada e sincronizar automaticamente quando houver internet</strong>
+                <small>O link fica guardado só neste aparelho. Offline, joga com a última cópia salva.</small>
+              </span>
+            </label>
+            <button id="importSheetBtn" class="secondary-btn import-btn" type="submit">Baixar e salvar para jogar offline</button>
+            <p id="sheetStatus" class="status" role="status" aria-live="polite"></p>
+          </form>
+
+          <div id="connectionsPanel" class="connections-panel" hidden>
+            <h3>Planilhas conectadas</h3>
+            <p class="lead connections-lead">Controle a sincronização de cada planilha, defina a padrão, pause ou desconecte.</p>
+            <p id="connectionStatus" class="status" role="status" aria-live="polite"></p>
+            <ul id="connectionList" class="saved-list"></ul>
+          </div>
         </div>
       </div>
 
-      <div class="how-card">
-        <h2>Como jogar</h2>
+      <div id="howCard" class="how-card setup-tab-panel" data-tab-panel="ajuda" hidden>
+        <h2>Como jogar em sala de aula</h2>
         <ol>
-          <li>Divida a turma em dois times e forme uma fila de cada lado da lousa.</li>
-          <li>Um aluno de cada time vem à frente. A mesma pergunta aparece dos dois lados, com as alternativas em ordem diferente.</li>
-          <li>Quem acertar primeiro <strong>puxa a corda</strong> para o seu lado e pontua. Quem errar fica <strong>travado por 3 segundos</strong> — o outro time continua jogando.</li>
-          <li>A cada 5 rodadas vem a <strong>pergunta dourada</strong>, que vale puxada dupla. Três acertos seguidos do mesmo time dão uma <strong>puxada extra</strong>.</li>
-          <li>No fim, revisem juntos cada pergunta, a resposta certa e a explicação.</li>
-          <li>Sem internet na escola? Abra o jogo uma vez com internet para ele ficar salvo no aparelho, baixe os bancos do Google Sheets e jogue offline pelo cartão <strong>Banco de perguntas (offline)</strong>.</li>
+          <li>Divida a turma em dois times e forme uma fila de cada lado da lousa ou projetor.</li>
+          <li>Um aluno de cada time vem à frente por rodada (na lousa touch, no mesmo teclado dividido ou em 2 controles USB).</li>
+          <li>Quem acertar primeiro <strong>puxa a corda</strong> para o seu lado e pontua. Quem errar fica <strong>travado por 3 segundos</strong> — o outro time continua jogando!</li>
+          <li>A cada 5 rodadas vem a <strong>pergunta dourada</strong> (puxada dupla). Três acertos seguidos do mesmo time dão <strong>puxada extra</strong>.</li>
+          <li>No fim, confiram as <strong>medalhas</strong>, o <strong>gráfico do cabo de guerra</strong> e a revisão comentada (com opção de salvar em PDF).</li>
         </ol>
+        <div class="shortcuts-grid" aria-label="Atalhos de teclado para projetor">
+          <div class="shortcut-box shortcut-blue">
+            <strong>Time Azul (Esquerda)</strong>
+            <span>Teclas <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> ou <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></span>
+            <small>Ou Controle USB 1 (botões A / B / X / Y)</small>
+          </div>
+          <div class="shortcut-box shortcut-red">
+            <strong>Time Vermelho (Direita)</strong>
+            <span>Teclas <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> <kbd>Ç</kbd> ou <kbd>7</kbd>–<kbd>0</kbd> / Numpad <kbd>1</kbd>–<kbd>4</kbd></span>
+            <small>Ou Controle USB 2 (botões A / B / X / Y)</small>
+          </div>
+          <div class="shortcut-box shortcut-teacher">
+            <strong>Controles do Professor</strong>
+            <span><kbd>Esc</kbd>/<kbd>P</kbd> Pausar · <kbd>T</kbd> Tela cheia · <kbd>V</kbd> Ler pergunta · <kbd>M</kbd> Som · <kbd>Espaço</kbd> Avançar</span>
+            <small>Na pausa, o enunciado fica protegido com desfoque</small>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -595,7 +636,10 @@
           <p id="gameMeta" class="game-meta"></p>
         </div>
         <div class="teacher-controls" aria-label="Controles do professor">
-          <button id="pauseBtn" class="ghost-btn" type="button">Pausar</button>
+          <button id="gameStyleCycleBtn" class="ghost-btn" type="button" title="Alternar visual da arena entre Ilustrado HD, Arena 3D e Vetor 2.5D">Visual: Ilustrado HD</button>
+          <button id="speakBtn" class="ghost-btn" type="button" title="Ler pergunta em voz alta (atalho: V)">Ler pergunta</button>
+          <button id="fullscreenBtn" class="ghost-btn" type="button" title="Alternar tela cheia para o projetor (atalho: T)">Tela cheia</button>
+          <button id="pauseBtn" class="ghost-btn" type="button" title="Pausar ou continuar (atalho: Esc ou P)">Pausar</button>
           <button id="skipBtn" class="ghost-btn" type="button">Pular pergunta</button>
           <button id="endBtn" class="ghost-btn danger" type="button">Encerrar partida</button>
         </div>
@@ -610,6 +654,7 @@
         <div class="round-info">
           <span id="roundLabel">Rodada 1 de 10</span>
           <span id="goldenBadge" class="golden-badge" hidden>Pergunta dourada — puxada dupla!</span>
+          <span id="matchPointBadge" class="match-point-badge" hidden></span>
           <div class="timer" aria-hidden="true"><div id="timerBar" class="timer-bar"></div></div>
           <span id="timerLabel" class="timer-label">30s</span>
         </div>
@@ -1468,7 +1513,7 @@
 
       <div class="panels">
         <article id="bluePanel" class="panel panel-blue" aria-labelledby="bluePanelName">
-          <h3 class="panel-name"><span id="bluePanelName">Time Azul</span><span class="side-tag side-tag-blue">lado azul</span></h3>
+          <h3 class="panel-name"><span id="bluePanelName">Time Azul</span><span class="side-tag side-tag-blue">lado azul</span><span class="key-legend" aria-hidden="true">Teclas A S D F</span></h3>
           <p class="panel-question" data-question></p>
           <div class="options" data-options></div>
           <div class="lock-overlay" data-lock hidden>
@@ -1479,7 +1524,7 @@
         </article>
 
         <article id="redPanel" class="panel panel-red" aria-labelledby="redPanelName">
-          <h3 class="panel-name"><span id="redPanelName">Time Vermelho</span><span class="side-tag side-tag-red">lado vermelho</span></h3>
+          <h3 class="panel-name"><span id="redPanelName">Time Vermelho</span><span class="side-tag side-tag-red">lado vermelho</span><span class="key-legend" aria-hidden="true">Teclas J K L Ç</span></h3>
           <p class="panel-question" data-question></p>
           <div class="options" data-options></div>
           <div class="lock-overlay" data-lock hidden>
@@ -1505,6 +1550,7 @@
         <div class="pause-card">
           <p id="pauseTitle">Jogo pausado</p>
           <span class="pause-hint">A pergunta fica escondida enquanto o jogo estiver pausado.</span>
+          <span class="pause-shortcuts">No teclado: Azul usa <strong>A S D F</strong> (ou 1–4) · Vermelho usa <strong>J K L Ç</strong> (ou 7–0 / teclado numérico 1–4) · <strong>T</strong> tela cheia · <strong>V</strong> ler pergunta · <strong>M</strong> som.</span>
           <button id="resumeBtn" class="primary-btn" type="button">Continuar</button>
         </div>
       </div>
@@ -1525,10 +1571,16 @@
         <h2 id="winnerTitle">Fim de jogo!</h2>
         <p id="finalScore" class="final-score"></p>
         <p id="finalDetail" class="lead"></p>
+        <div id="matchHighlights" class="match-highlights" hidden aria-label="Destaques da partida"></div>
+        <div id="ropeChartWrap" class="rope-chart-wrap" hidden>
+          <p class="rope-chart-title">Histórico do cabo de guerra rodada a rodada</p>
+          <div id="ropeChartBox"></div>
+        </div>
         <div class="end-actions">
           <button id="rematchBtn" class="primary-btn" type="button">Revanche (trocar de lado)</button>
           <button id="replayBtn" class="secondary-btn" type="button">Jogar de novo</button>
           <button id="newThemeBtn" class="secondary-btn" type="button">Novo tema</button>
+          <button id="printSummaryBtn" class="ghost-btn" type="button">Imprimir / Salvar PDF da aula</button>
         </div>
       </div>
 
@@ -1608,7 +1660,9 @@
 
   <div id="confetti" class="confetti" aria-hidden="true"></div>
 
-  <script src="modelo-planilha.js?v=v31-pacotes-personagens-1" defer></script>
-  <script src="app.js?v=v31-pacotes-personagens-1" defer></script>
+  <script src="modelo-planilha.js?v=v36-cabeca-rigida-hd-1" defer></script>
+  <script src="assets/arena-hd.js?v=v36-cabeca-rigida-hd-1" defer></script>
+  <script src="assets/arena-3d.js?v=v36-cabeca-rigida-hd-1" defer></script>
+  <script src="app.js?v=v36-cabeca-rigida-hd-1" defer></script>
 </body>
 </html>

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "feat/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  verify:
+    name: Sintaxe, Versão PWA e Testes (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Verificar sintaxe JS (frontend, SW e APIs)
+        run: |
+          node --check app.js
+          node --check sw.js
+          node --check modelo-planilha.js
+          node --check api/generate.js
+          node --check api/modelo.js
+
+      - name: Executar suíte de testes automatizados
+        run: npm test
