@@ -21,7 +21,7 @@
  *   (Google Sheets). O banco baixado da planilha é salvo explicitamente
  *   pelo app em localStorage, não aqui.
  */
-const CACHE_VERSION = 'v33-painel-abas-hero25d-1';
+const CACHE_VERSION = 'v36-cabeca-rigida-hd-1';
 const CACHE_NAME = 'cabo-de-guerra-' + CACHE_VERSION;
 const APP_SHELL = [
   './',
@@ -29,6 +29,11 @@ const APP_SHELL = [
   'styles.css?v=' + CACHE_VERSION,
   'app.js?v=' + CACHE_VERSION,
   'modelo-planilha.js?v=' + CACHE_VERSION,
+  'assets/arena-hd.js?v=' + CACHE_VERSION,
+  'assets/arena-3d.js?v=' + CACHE_VERSION,
+  'assets/arena/stadium.webp',
+  'assets/characters/classico-blue.webp',
+  'assets/characters/classico-red.webp',
   'manifest.webmanifest?v=' + CACHE_VERSION,
   'icon.svg?v=' + CACHE_VERSION,
   'modelo-banco-perguntas.csv'

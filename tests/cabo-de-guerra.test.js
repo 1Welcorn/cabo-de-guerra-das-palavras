@@ -103,6 +103,17 @@ test('Consistência de versão do PWA entre HTML, CSS, JS e Service Worker', () 
   for (const pack of pure.CHARACTER_PACKS) {
     assert.ok(html.includes(`data-hero-pack="${pack.id}"`), `Pílula do pacote ${pack.id} deve existir no Hero`);
   }
+
+  // Verifica assets dos motores Ilustrado HD e Arena 3D
+  assert.ok(fs.existsSync(path.join(ROOT, 'assets/arena/stadium.webp')), 'stadium.webp deve existir');
+  assert.ok(fs.existsSync(path.join(ROOT, 'assets/arena-hd.js')), 'arena-hd.js deve existir');
+  assert.ok(fs.existsSync(path.join(ROOT, 'assets/arena-3d.js')), 'arena-3d.js deve existir');
+  for (const packId of ['classico', 'piratas', 'robos', 'astronautas', 'animais']) {
+    for (const side of ['blue', 'red']) {
+      const spriteRel = `assets/characters/${packId}-${side}.webp`;
+      assert.ok(fs.existsSync(path.join(ROOT, spriteRel)), `Sprite HD ausente: ${spriteRel}`);
+    }
+  }
 });
 
 test('Teclado dividido de sala de aula mapeia Azul, Vermelho e Professor sem conflito', () => {

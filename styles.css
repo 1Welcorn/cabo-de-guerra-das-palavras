@@ -1265,7 +1265,7 @@ body[data-screen="end"] .brand h1 { font-size: clamp(1.15rem, 2.6vw, 1.5rem); }
   --shadow: 0 14px 36px rgba(2, 6, 24, 0.5);
   /* marcador lido pela autocorreção do index.html: precisa ser
      igual à versão (?v=) dos assets e ao CACHE_VERSION do sw.js */
-  --cabo-asset-version: v33-painel-abas-hero25d-1;
+  --cabo-asset-version: v36-cabeca-rigida-hd-1;
 }
 
 body {
@@ -3559,4 +3559,327 @@ button.quick-nav-chip { font: inherit; cursor: pointer; }
   background: rgba(255, 255, 255, 0.14);
   border: 1px solid rgba(255, 255, 255, 0.35);
   color: #ffe9a8;
+}
+
+/* ============================================================
+   v34 — comparador ao vivo de motores visuais da arena:
+   - "hd"    : Ilustrado HD (estádio + personagens .webp + animação)
+   - "3d"    : Arena 3D Real (Canvas 3D c/ perspectiva, luz e sombra)
+   - "vetor" : Vetor 2.5D original em SVG articulado
+   ============================================================ */
+.hero-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.visual-style-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: rgba(6, 12, 36, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+.visual-style-label {
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #cfe2ff;
+  padding: 0 6px;
+}
+.visual-style-btn {
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: #dbe7ff;
+  font-size: 0.82rem;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 5px 11px;
+  min-height: 30px;
+  transition: all 0.14s ease;
+}
+.visual-style-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.1); }
+.visual-style-btn.active {
+  background: var(--gold);
+  color: #14213d;
+  border-color: #fff3c4;
+  box-shadow: 0 2px 10px rgba(245, 179, 1, 0.4);
+}
+
+/* alternância de camadas por data-visual */
+.arena-hd-stage,
+.arena-3d-canvas {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.arena[data-visual="hd"] > .arena-scene,
+.arena[data-visual="hd"] > .rope,
+.arena[data-visual="3d"] > .arena-scene,
+.arena[data-visual="3d"] > .rope {
+  display: none !important;
+}
+.arena[data-visual="hd"] > .arena-hd-stage {
+  display: block;
+  z-index: 1;
+}
+.arena[data-visual="3d"] > .arena-3d-canvas {
+  display: block;
+  z-index: 1;
+}
+.arena > .arena-confetti,
+.arena > .arena-limit {
+  z-index: 5 !important;
+}
+
+/* ---- Motor Ilustrado HD (assets/arena/stadium.webp + characters/*.webp) ---- */
+.arena-hd-bg {
+  position: absolute;
+  inset: 0;
+  background-image: url('assets/arena/stadium.webp');
+  background-size: cover;
+  background-position: center 74%;
+  filter: saturate(1.06) contrast(1.03);
+}
+.arena-hd-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(0,0,0,0) 55%, rgba(4, 10, 32, 0.42) 100%);
+}
+.arena-hd-centerline {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  bottom: 0;
+  width: 4px;
+  transform: translateX(-50%);
+  background: repeating-linear-gradient(180deg, rgba(255,255,255,0.92) 0 10px, transparent 10px 18px);
+}
+.arena-hd-flag {
+  position: absolute;
+  bottom: 18%;
+  width: 3px;
+  height: 24%;
+  background: #ffffff;
+  border-radius: 2px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+}
+.arena-hd-flag::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 22px;
+  height: 14px;
+}
+.arena-hd-flag-blue { left: 34%; }
+.arena-hd-flag-blue::after {
+  left: 3px;
+  background: #2f7bff;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.arena-hd-flag-red { right: 34%; }
+.arena-hd-flag-red::after {
+  right: 3px;
+  background: #f04438;
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+.arena-hd-track {
+  position: absolute;
+  inset: 0;
+  transform: translateX(var(--rope-x, 0%));
+  transition: transform 0.85s cubic-bezier(0.18, 1.22, 0.32, 1);
+  will-change: transform;
+}
+.arena-hd-rope {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: 53%;
+  height: clamp(8px, 1.7dvh, 13px);
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgba(255,245,214,0.65), rgba(0,0,0,0.28)),
+    repeating-linear-gradient(52deg, #e0aa5f 0 10px, #a86d2c 10px 20px);
+  border: 1.5px solid #4a2c0a;
+  box-shadow: 0 5px 8px rgba(4, 18, 8, 0.5);
+  z-index: 2;
+  animation: rope-tension 0.24s ease-in-out infinite alternate;
+}
+.arena-hd-scarf {
+  position: absolute;
+  left: 50%;
+  top: calc(53% - 6px);
+  width: clamp(20px, 3.6dvh, 32px);
+  height: clamp(36px, 7.5dvh, 62px);
+  transform: translateX(-50%);
+  transform-origin: 50% 8%;
+  background: linear-gradient(180deg, #ffe57f, #f5b301);
+  clip-path: polygon(8% 0, 92% 0, 76% 100%, 50% 78%, 24% 100%);
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5));
+  animation: scarf-sway 1.6s ease-in-out infinite;
+  z-index: 4;
+}
+
+.hd-team {
+  position: absolute;
+  bottom: 3%;
+  height: 93%;
+  display: flex;
+  align-items: flex-end;
+  z-index: 3;
+}
+.hd-team-blue { left: 6%; --hd-dir: 1; }
+.hd-team-red { right: 6%; --hd-dir: -1; flex-direction: row-reverse; }
+
+.hd-player {
+  position: relative;
+  height: calc(96% * var(--hd-scale, 1));
+  aspect-ratio: 360 / 440;
+  flex: none;
+  margin-left: -3.2dvh;
+}
+.hd-team-blue .hd-player:first-child { margin-left: 0; }
+.hd-team-red .hd-player { margin-left: 0; margin-right: -3.2dvh; }
+.hd-team-red .hd-player:first-child { margin-right: 0; }
+
+.hd-player-1 { z-index: 1; filter: brightness(0.95) saturate(0.98); }
+.hd-player-2 { z-index: 2; filter: hue-rotate(-5deg) brightness(0.98); }
+.hd-player-3 { z-index: 3; }
+
+.hd-shadow {
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 1.5%;
+  height: 8%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(4, 20, 8, 0.62) 0%, rgba(4, 20, 8, 0) 75%);
+}
+.hd-body {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 94%;
+  transform: scaleX(var(--hd-dir, 1));
+  animation: hd-idle-tension 2.4s ease-in-out infinite;
+  animation-delay: var(--hd-delay, 0s);
+}
+.hd-sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(4, 12, 34, 0.42));
+}
+.hd-custom-head {
+  display: none;
+  position: absolute;
+  top: 7%;
+  left: 25%;
+  width: 46%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 4px solid #2f7bff;
+  overflow: hidden;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+}
+.hd-team-red .hd-custom-head {
+  border-color: #f04438;
+  transform: scaleX(-1); /* desfaz espelhamento para foto/texto não inverter! */
+}
+.hd-custom-head.visible { display: block; }
+.hd-custom-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@keyframes hd-idle-tension {
+  0%, 100% { transform: scaleX(var(--hd-dir, 1)) rotate(-1.5deg) translateY(0); }
+  50% { transform: scaleX(var(--hd-dir, 1)) rotate(-4deg) translateY(-2.5px) scaleY(0.985); }
+}
+
+/* puxada forte no modo Ilustrado HD */
+.arena[data-visual="hd"][data-state="pull"][data-side="blue"] .hd-team-blue .hd-body,
+.arena[data-visual="hd"][data-state="pull"][data-side="red"] .hd-team-red .hd-body {
+  animation: hd-pull-strong 0.85s cubic-bezier(0.2, 1.35, 0.35, 1);
+  animation-delay: var(--hd-delay, 0s);
+}
+@keyframes hd-pull-strong {
+  0% { transform: scaleX(var(--hd-dir, 1)) rotate(0deg); }
+  25% { transform: scaleX(var(--hd-dir, 1)) rotate(4deg) scale(0.97, 1.03); }
+  58% { transform: scaleX(var(--hd-dir, 1)) rotate(-13deg) translate(-6px, 3px) scale(1.05, 0.95); }
+  100% { transform: scaleX(var(--hd-dir, 1)) rotate(-2deg); }
+}
+
+/* quem perde terreno ou tropeça no modo Ilustrado HD */
+.arena[data-visual="hd"][data-state="pull"][data-side="blue"] .hd-team-red .hd-body,
+.arena[data-visual="hd"][data-state="pull"][data-side="red"] .hd-team-blue .hd-body,
+.arena[data-visual="hd"][data-state="stumble"][data-side="blue"] .hd-team-blue .hd-body,
+.arena[data-visual="hd"][data-state="stumble"][data-side="red"] .hd-team-red .hd-body {
+  animation: hd-slip-forward 0.85s ease-out;
+}
+@keyframes hd-slip-forward {
+  0%, 100% { transform: scaleX(var(--hd-dir, 1)) rotate(-1.5deg); }
+  35% { transform: scaleX(var(--hd-dir, 1)) rotate(11deg) translate(8px, 3px); }
+  68% { transform: scaleX(var(--hd-dir, 1)) rotate(-3deg); }
+}
+
+/* nuvem de poeira nos pés na puxada */
+.hd-dust {
+  position: absolute;
+  bottom: 4%;
+  left: 22%;
+  width: 22px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(242, 231, 205, 0.8);
+  filter: blur(2px);
+  opacity: 0;
+}
+.arena[data-visual="hd"][data-state="pull"] .hd-dust {
+  animation: hd-dust-burst 0.8s ease-out;
+  animation-delay: var(--hd-delay, 0s);
+}
+@keyframes hd-dust-burst {
+  0% { opacity: 0; transform: scale(0.4) translate(0, 0); }
+  30% { opacity: 0.85; }
+  100% { opacity: 0; transform: scale(2.1) translate(-16px, -10px); }
+}
+
+/* comemoração e derrota no fim da partida */
+.arena[data-visual="hd"][data-state="final"][data-side="blue"] .hd-team-blue .hd-body,
+.arena[data-visual="hd"][data-state="final"][data-side="red"] .hd-team-red .hd-body,
+.arena[data-visual="hd"][data-state="final"]:not([data-side]) .hd-body {
+  animation: hd-win-jump 0.78s cubic-bezier(0.3, 1.4, 0.4, 1) infinite;
+  animation-delay: var(--hd-delay, 0s);
+}
+@keyframes hd-win-jump {
+  0%, 100% { transform: scaleX(var(--hd-dir, 1)) translateY(0) rotate(0deg); }
+  42% { transform: scaleX(var(--hd-dir, 1)) translateY(-18px) rotate(-5deg) scale(1.03); }
+  75% { transform: scaleX(var(--hd-dir, 1)) translateY(2px) scale(1.04, 0.95); }
+}
+.arena[data-visual="hd"][data-state="final"][data-side="blue"] .hd-team-red .hd-body,
+.arena[data-visual="hd"][data-state="final"][data-side="red"] .hd-team-blue .hd-body {
+  animation: hd-lose-slump 1s ease-out forwards;
+}
+@keyframes hd-lose-slump {
+  0% { transform: scaleX(var(--hd-dir, 1)) translateY(0) rotate(0deg); }
+  100% { transform: scaleX(var(--hd-dir, 1)) translateY(14px) rotate(12deg) scale(0.96, 0.92); opacity: 0.88; }
+}
+
+@media (max-width: 720px) {
+  .hd-team-blue { left: 2%; }
+  .hd-team-red { right: 2%; }
+  .hd-player { margin-left: -14px; }
+  .hd-team-red .hd-player { margin-right: -14px; }
 }

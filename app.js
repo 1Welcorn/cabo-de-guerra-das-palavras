@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v33-painel-abas-hero25d-1';
+const CABO_ASSET_VERSION = 'v36-cabeca-rigida-hd-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -271,6 +271,7 @@ const REVIEW_KEY = 'caboDeGuerra.revisaoIa.v1';
    sincronização futura (serializeProfileData). */
 const CUSTOM_IMAGES_KEY = 'caboDeGuerra.imagensPersonalizadas.v1';
 const ACCESS_CODE_KEY = 'caboDeGuerra.codigoAcesso.v1';
+const VISUAL_STYLE_KEY = 'caboDeGuerra.estiloVisualArena.v1';
 const MAX_IMPORTED_BANKS = 40;
 const MAX_CONNECTIONS = 20;
 const MAX_QUESTIONS_PER_BANK = 200;
@@ -301,7 +302,7 @@ const LOCK_MS = 3000;
 
 const PROFILES_KEY = 'caboDeGuerra.perfis.v1';
 const ACTIVE_PROFILE_KEY = 'caboDeGuerra.perfilAtivo.v1';
-const PROFILE_DATA_KEYS = [SAVED_KEY, BANKS_KEY, CONNECTIONS_KEY, MUTE_KEY, DRAFT_KEY, REVIEW_KEY, CUSTOM_IMAGES_KEY, ACCESS_CODE_KEY];
+const PROFILE_DATA_KEYS = [SAVED_KEY, BANKS_KEY, CONNECTIONS_KEY, MUTE_KEY, DRAFT_KEY, REVIEW_KEY, CUSTOM_IMAGES_KEY, ACCESS_CODE_KEY, VISUAL_STYLE_KEY];
 const PROFILE_COLORS = ['#2f7bff', '#f04438', '#f5b301', '#37b24d', '#9b5de5', '#00b4d8', '#f15bb5', '#ff8c42'];
 const MAX_PROFILES = 12;
 
@@ -862,7 +863,8 @@ const els = {
   gameScreen: $('gameScreen'), endScreen: $('endScreen'),
   heroBlueName: $('heroBlueName'), heroRedName: $('heroRedName'),
   heroQuickDemoBtn: $('heroQuickDemoBtn'), heroArenaHost: $('heroArenaHost'),
-  heroPackPills: $('heroPackPills'),
+  heroPackPills: $('heroPackPills'), visualStyleBar: $('visualStyleBar'),
+  gameStyleCycleBtn: $('gameStyleCycleBtn'),
   setupTabs: $('setupTabs'), tabIaBtn: $('tabIaBtn'), tabBancosBtn: $('tabBancosBtn'),
   tabPlanilhasBtn: $('tabPlanilhasBtn'), tabAjudaBtn: $('tabAjudaBtn'),
   tabBankCountBadge: $('tabBankCountBadge'),
@@ -4861,6 +4863,46 @@ function syncHeroPackPills(activePack) {
   });
 }
 
+const VISUAL_STYLES = [
+  { id: 'hd', label: 'Ilustrado HD' },
+  { id: '3d', label: 'Arena 3D' },
+  { id: 'vetor', label: 'Vetor 2.5D' }
+];
+let currentVisualStyle = 'hd';
+
+function normalizeVisualStyle(val) {
+  return VISUAL_STYLES.some((s) => s.id === val) ? val : 'hd';
+}
+
+function applyArenaVisualStyle(styleId, options) {
+  const chosen = normalizeVisualStyle(styleId);
+  currentVisualStyle = chosen;
+  const arenas = allArenaElements();
+  arenas.forEach((arenaEl) => {
+    arenaEl.dataset.visual = chosen;
+    if (globalThis.CaboArenaHD) {
+      globalThis.CaboArenaHD.syncArenaHd(arenaEl, customImages);
+    }
+  });
+  if (globalThis.CaboArena3D) {
+    globalThis.CaboArena3D.setEnabled(chosen === '3d', arenas);
+  }
+  if (els.visualStyleBar) {
+    els.visualStyleBar.querySelectorAll('[data-visual-style]').forEach((btn) => {
+      const active = btn.dataset.visualStyle === chosen;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+  if (els.gameStyleCycleBtn) {
+    const info = VISUAL_STYLES.find((s) => s.id === chosen);
+    els.gameStyleCycleBtn.textContent = 'Visual: ' + (info ? info.label : 'Ilustrado HD');
+  }
+  if (!(options && options.skipSave)) {
+    try { profileStorageSet(VISUAL_STYLE_KEY, chosen); } catch (e) { /* ignora */ }
+  }
+}
+
 function applyCharacterPack(id, options) {
   const pack = normalizeCharacterPack(id);
   allArenaElements().forEach((arenaEl) => {
@@ -4869,6 +4911,9 @@ function applyCharacterPack(id, options) {
   syncHeroPackPills(pack);
   if (els.customPackPanel) els.customPackPanel.hidden = pack !== 'personalizados';
   applyCustomImagesToArena();
+  allArenaElements().forEach((arenaEl) => {
+    if (globalThis.CaboArenaHD) globalThis.CaboArenaHD.syncArenaHd(arenaEl, customImages);
+  });
   updateRulesSummaryPills();
   if (options && options.animateHero) pulseHeroArenaPull();
 }
@@ -5190,6 +5235,23 @@ function initHeroArenaPreview() {
   els.heroArenaHost.innerHTML = '';
   els.heroArenaHost.appendChild(clone);
   applyCharacterPack(selectedCharacterPack());
+  applyArenaVisualStyle(profileStorageGet(VISUAL_STYLE_KEY) || 'hd', { skipSave: true });
+
+  if (els.visualStyleBar) {
+    els.visualStyleBar.querySelectorAll('[data-visual-style]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyArenaVisualStyle(btn.dataset.visualStyle);
+        pulseHeroArenaPull();
+      });
+    });
+  }
+  if (els.gameStyleCycleBtn) {
+    els.gameStyleCycleBtn.addEventListener('click', () => {
+      const idx = VISUAL_STYLES.findIndex((s) => s.id === currentVisualStyle);
+      const next = VISUAL_STYLES[(idx + 1) % VISUAL_STYLES.length];
+      applyArenaVisualStyle(next.id);
+    });
+  }
 
   if (els.heroPackPills) {
     els.heroPackPills.querySelectorAll('[data-hero-pack]').forEach((btn) => {
@@ -6559,6 +6621,7 @@ function updateRope() {
   els.rope.style.setProperty('--rope-x', view.offsetPercent + '%');
   els.rope.style.setProperty('--pull', String(view.rope));
   if (els.arena) {
+    els.arena.style.setProperty('--rope-x', view.offsetPercent + '%');
     els.arena.dataset.tie = String(view.tie);
     els.arena.dataset.nearWin = String(view.nearWin);
     if (view.leader) els.arena.dataset.leader = view.leader;
@@ -7953,6 +8016,7 @@ function enterProfileExperience() {
   updateMuteBtn();
   resetSetupFields();
   loadCustomImages();
+  applyArenaVisualStyle(profileStorageGet(VISUAL_STYLE_KEY) || 'hd', { skipSave: true });
   if (els.accessCodeInput) {
     els.accessCodeInput.value = profileStorageGet(ACCESS_CODE_KEY) || '';
   }

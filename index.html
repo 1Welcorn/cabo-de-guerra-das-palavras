@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="pt-BR" data-asset-version="v33-painel-abas-hero25d-1">
+<html lang="pt-BR" data-asset-version="v36-cabeca-rigida-hd-1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Jogo educacional de cabo de guerra em tela dividida: o professor informa o tema e o conteúdo principal e a IA gera as perguntas, ou joga offline com um banco de perguntas do Google Sheets.">
   <meta name="theme-color" content="#101c42">
   <title>Cabo de Guerra das Palavras</title>
-  <link rel="manifest" href="manifest.webmanifest?v=v33-painel-abas-hero25d-1">
-  <link rel="icon" href="icon.svg?v=v33-painel-abas-hero25d-1" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg?v=v33-painel-abas-hero25d-1">
-  <link rel="stylesheet" href="styles.css?v=v33-painel-abas-hero25d-1">
+  <link rel="manifest" href="manifest.webmanifest?v=v36-cabeca-rigida-hd-1">
+  <link rel="icon" href="icon.svg?v=v36-cabeca-rigida-hd-1" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg?v=v36-cabeca-rigida-hd-1">
+  <link rel="stylesheet" href="styles.css?v=v36-cabeca-rigida-hd-1">
   <script>
     /* Autocorreção de mistura de versões: se um service worker antigo
        entregar CSS de outra versão para este HTML (fundo claro com
        arena nova), limpa os caches uma única vez e recarrega. Só
        online, para nunca destruir o app shell offline. */
     (function () {
-      var expected = 'v33-painel-abas-hero25d-1';
+      var expected = 'v36-cabeca-rigida-hd-1';
       try {
         var loaded = getComputedStyle(document.documentElement)
           .getPropertyValue('--cabo-asset-version').trim();
@@ -90,7 +90,15 @@
             <span id="heroRedName" class="hero-band-red">Time Vermelho</span>
             <span class="hero-band-sub">· Quem puxa a corda?</span>
           </p>
-          <button id="heroQuickDemoBtn" class="hero-demo-btn" type="button">Jogar demonstração rápida</button>
+          <div class="hero-top-actions">
+            <div id="visualStyleBar" class="visual-style-bar" role="group" aria-label="Comparar estilo visual da arena">
+              <span class="visual-style-label">Visual:</span>
+              <button type="button" class="visual-style-btn active" data-visual-style="hd" aria-pressed="true">Ilustrado HD</button>
+              <button type="button" class="visual-style-btn" data-visual-style="3d" aria-pressed="false">Arena 3D</button>
+              <button type="button" class="visual-style-btn" data-visual-style="vetor" aria-pressed="false">Vetor 2.5D</button>
+            </div>
+            <button id="heroQuickDemoBtn" class="hero-demo-btn" type="button">Jogar demonstração rápida</button>
+          </div>
         </div>
         <div id="heroArenaHost" class="hero-arena-host" aria-hidden="true">
           <svg class="hero-scene" viewBox="0 0 920 250" aria-hidden="true" focusable="false">
@@ -628,6 +636,7 @@
           <p id="gameMeta" class="game-meta"></p>
         </div>
         <div class="teacher-controls" aria-label="Controles do professor">
+          <button id="gameStyleCycleBtn" class="ghost-btn" type="button" title="Alternar visual da arena entre Ilustrado HD, Arena 3D e Vetor 2.5D">Visual: Ilustrado HD</button>
           <button id="speakBtn" class="ghost-btn" type="button" title="Ler pergunta em voz alta (atalho: V)">Ler pergunta</button>
           <button id="fullscreenBtn" class="ghost-btn" type="button" title="Alternar tela cheia para o projetor (atalho: T)">Tela cheia</button>
           <button id="pauseBtn" class="ghost-btn" type="button" title="Pausar ou continuar (atalho: Esc ou P)">Pausar</button>
@@ -1651,7 +1660,9 @@
 
   <div id="confetti" class="confetti" aria-hidden="true"></div>
 
-  <script src="modelo-planilha.js?v=v33-painel-abas-hero25d-1" defer></script>
-  <script src="app.js?v=v33-painel-abas-hero25d-1" defer></script>
+  <script src="modelo-planilha.js?v=v36-cabeca-rigida-hd-1" defer></script>
+  <script src="assets/arena-hd.js?v=v36-cabeca-rigida-hd-1" defer></script>
+  <script src="assets/arena-3d.js?v=v36-cabeca-rigida-hd-1" defer></script>
+  <script src="app.js?v=v36-cabeca-rigida-hd-1" defer></script>
 </body>
 </html>
