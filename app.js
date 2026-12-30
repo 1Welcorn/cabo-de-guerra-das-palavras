@@ -16,7 +16,7 @@ const buildBankWorkbookBytesLocal =
    Se o CSS carregado for de outra versão (mistura de cache antigo),
    limpa os caches uma única vez e recarrega — só online, para
    nunca destruir o app shell offline. */
-const CABO_ASSET_VERSION = 'v32-engajamento-sala-1';
+const CABO_ASSET_VERSION = 'v33-painel-abas-hero25d-1';
 (function healAssetMismatch() {
   try {
     const loaded = getComputedStyle(document.documentElement)
@@ -860,6 +860,16 @@ const $ = (id) => document.getElementById(id);
 const els = {
   setupScreen: $('setupScreen'), reviewScreen: $('reviewScreen'),
   gameScreen: $('gameScreen'), endScreen: $('endScreen'),
+  heroBlueName: $('heroBlueName'), heroRedName: $('heroRedName'),
+  heroQuickDemoBtn: $('heroQuickDemoBtn'), heroArenaHost: $('heroArenaHost'),
+  heroPackPills: $('heroPackPills'),
+  setupTabs: $('setupTabs'), tabIaBtn: $('tabIaBtn'), tabBancosBtn: $('tabBancosBtn'),
+  tabPlanilhasBtn: $('tabPlanilhasBtn'), tabAjudaBtn: $('tabAjudaBtn'),
+  tabBankCountBadge: $('tabBankCountBadge'),
+  matchRulesDetails: $('matchRulesDetails'), matchRulesPills: $('matchRulesPills'),
+  bankRulesSummary: $('bankRulesSummary'), bankEditRulesBtn: $('bankEditRulesBtn'),
+  bankImportShortcutBtn: $('bankImportShortcutBtn'),
+  sheetsTabWrap: $('sheetsTabWrap'), howCard: $('howCard'),
   reviewTitle: $('reviewTitle'), reviewMeta: $('reviewMeta'),
   reviewNotice: $('reviewNotice'), reviewSummary: $('reviewSummary'),
   reviewStatus: $('reviewStatus'), reviewMediationList: $('reviewMediationList'),
@@ -4342,9 +4352,10 @@ async function handleSheetsImport(event) {
       autoSync: !els.autoSyncCheckbox || els.autoSyncCheckbox.checked
     });
     setSheetStatus(importSummaryText(result));
+    setBankStatus(importSummaryText(result));
     renderBanks();
     renderConnections();
-    els.bankCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    openBanksTabAndScroll();
   } catch (err) {
     setSheetStatus(err && err.message ? err.message : 'Não consegui importar a planilha. Confira o link e o compartilhamento e tente de novo.', 'error');
     renderConnections();
@@ -4455,7 +4466,8 @@ async function handleUploadedFiles(fileList) {
   renderBanks();
   renderConnections();
   if (importedAny && els.bankCard) {
-    els.bankCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setBankStatus(finalText);
+    openBanksTabAndScroll();
   }
 }
 
@@ -4525,6 +4537,7 @@ async function resyncBank(bank) {
 
 function renderBanks() {
   const banks = allPlayableBanks();
+  if (els.tabBankCountBadge) els.tabBankCountBadge.textContent = String(banks.length);
   els.bankList.innerHTML = '';
   banks.forEach((bank) => {
     const li = document.createElement('li');
@@ -4785,17 +4798,27 @@ function saveCustomImages() {
 /* A imagem vira a cabeça dos 3 bonecos do lado (disco + anel da
    cor do time, corpo articulado e mãos na corda intactos).
    Lado sem imagem continua clássico — partida nunca quebra. */
+function allArenaElements() {
+  const list = [];
+  if (els.arena) list.push(els.arena);
+  if (els.heroArenaHost) {
+    const heroArena = els.heroArenaHost.querySelector('.arena');
+    if (heroArena) list.push(heroArena);
+  }
+  return list;
+}
+
 function applyCustomImagesToArena() {
-  if (els.arena) {
-    els.arena.dataset.customBlue = customImages.blue ? 'sim' : 'nao';
-    els.arena.dataset.customRed = customImages.red ? 'sim' : 'nao';
+  allArenaElements().forEach((arenaEl) => {
+    arenaEl.dataset.customBlue = customImages.blue ? 'sim' : 'nao';
+    arenaEl.dataset.customRed = customImages.red ? 'sim' : 'nao';
     [['blue', '.tug-team-blue'], ['red', '.tug-team-red']].forEach(([side, sel]) => {
-      els.arena.querySelectorAll(sel + ' .custom-avatar').forEach((img) => {
+      arenaEl.querySelectorAll(sel + ' .custom-avatar').forEach((img) => {
         if (customImages[side]) img.setAttribute('href', customImages[side]);
         else img.removeAttribute('href');
       });
     });
-  }
+  });
   [['blue', els.customBluePreview, els.customBlueEmpty, els.customBlueRemoveBtn],
    ['red', els.customRedPreview, els.customRedEmpty, els.customRedRemoveBtn]
   ].forEach(([side, preview, empty, removeBtn]) => {
@@ -4814,11 +4837,40 @@ function applyCustomImagesToArena() {
   });
 }
 
-function applyCharacterPack(id) {
+let heroPreviewPullTimer = null;
+function pulseHeroArenaPull(side) {
+  if (!els.heroArenaHost) return;
+  const heroArena = els.heroArenaHost.querySelector('.arena');
+  if (!heroArena) return;
+  if (heroPreviewPullTimer) clearTimeout(heroPreviewPullTimer);
+  heroArena.dataset.state = 'pull';
+  heroArena.dataset.side = side || (Math.random() < 0.5 ? 'blue' : 'red');
+  heroPreviewPullTimer = setTimeout(() => {
+    heroPreviewPullTimer = null;
+    heroArena.dataset.state = 'idle';
+    delete heroArena.dataset.side;
+  }, 900);
+}
+
+function syncHeroPackPills(activePack) {
+  if (!els.heroPackPills) return;
+  els.heroPackPills.querySelectorAll('[data-hero-pack]').forEach((btn) => {
+    const isMatch = btn.dataset.heroPack === activePack;
+    btn.classList.toggle('active', isMatch);
+    btn.setAttribute('aria-pressed', String(isMatch));
+  });
+}
+
+function applyCharacterPack(id, options) {
   const pack = normalizeCharacterPack(id);
-  if (els.arena) els.arena.dataset.pack = pack;
+  allArenaElements().forEach((arenaEl) => {
+    arenaEl.dataset.pack = pack;
+  });
+  syncHeroPackPills(pack);
   if (els.customPackPanel) els.customPackPanel.hidden = pack !== 'personalizados';
   applyCustomImagesToArena();
+  updateRulesSummaryPills();
+  if (options && options.animateHero) pulseHeroArenaPull();
 }
 
 function updatePackHint() {
@@ -5037,6 +5089,159 @@ function restoreSetupDraft() {
     els.blueNameInput.value = 'Time Azul';
     els.redNameInput.value = 'Time Vermelho';
   }
+  updateRulesSummaryPills();
+}
+
+const VALID_SETUP_TABS = ['ia', 'bancos', 'planilhas', 'ajuda'];
+
+function switchSetupTab(tabId) {
+  const target = VALID_SETUP_TABS.includes(tabId) ? tabId : 'ia';
+  if (els.setupScreen) els.setupScreen.dataset.activeTab = target;
+  if (els.setupTabs) {
+    els.setupTabs.querySelectorAll('[data-setup-tab]').forEach((btn) => {
+      const active = btn.dataset.setupTab === target;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+  }
+  document.querySelectorAll('#setupScreen [data-tab-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.tabPanel !== target;
+  });
+}
+
+function openBanksTabAndScroll() {
+  switchSetupTab('bancos');
+  const anchor = els.setupTabs || els.bankCard;
+  if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderRulePillsInto(container, items) {
+  if (!container) return;
+  container.innerHTML = '';
+  items.filter(Boolean).forEach((text) => {
+    const pill = document.createElement('span');
+    pill.className = 'rule-pill';
+    pill.textContent = text;
+    container.appendChild(pill);
+  });
+}
+
+function updateRulesSummaryPills() {
+  const blue = (els.blueNameInput && els.blueNameInput.value.trim()) || 'Time Azul';
+  const red = (els.redNameInput && els.redNameInput.value.trim()) || 'Time Vermelho';
+  if (els.heroBlueName) els.heroBlueName.textContent = blue;
+  if (els.heroRedName) els.heroRedName.textContent = red;
+
+  const timeSec = (els.timeSelect && els.timeSelect.value) || '30';
+  const countVal = (els.countSelect && els.countSelect.value) || '10';
+  const modeText = els.modeSameInput && els.modeSameInput.checked
+    ? 'Mesma pergunta'
+    : 'Perguntas diferentes';
+  const explText = els.explanationOnInput && els.explanationOnInput.checked
+    ? 'Explicação a cada rodada'
+    : 'Jogo dinâmico';
+  const pack = characterPackInfo(selectedCharacterPack());
+  const packLabel = pack ? pack.label : 'Clássico';
+  const diffLabel = difficultyMixLabel(selectedDifficultyLevels());
+
+  renderRulePillsInto(els.matchRulesPills, [
+    timeSec + 's por rodada',
+    modeText,
+    explText,
+    'Arena: ' + packLabel
+  ]);
+
+  renderRulePillsInto(els.bankRulesSummary, [
+    countVal + ' perguntas',
+    diffLabel,
+    timeSec + 's',
+    modeText,
+    packLabel
+  ]);
+}
+
+function initHeroArenaPreview() {
+  if (!els.heroArenaHost || !els.arena) return;
+  const clone = els.arena.cloneNode(true);
+  clone.removeAttribute('id');
+  clone.dataset.state = 'idle';
+  clone.dataset.tie = 'false';
+  clone.dataset.nearWin = 'false';
+
+  // Evita colisão de IDs de gradientes SVG entre o Hero e a arena da partida
+  [['arenaSky', 'hero25dSky'], ['arenaGrass', 'hero25dGrass'], ['arenaVignette', 'hero25dVignette']]
+    .forEach(([oldId, newId]) => {
+      const defEl = clone.querySelector('#' + oldId);
+      if (defEl) defEl.id = newId;
+      clone.querySelectorAll('[fill="url(#' + oldId + ')"]').forEach((node) => {
+        node.setAttribute('fill', 'url(#' + newId + ')');
+      });
+    });
+
+  clone.querySelectorAll('.player').forEach((player) => {
+    const v = arenaVariation();
+    player.style.setProperty('--pd', v.pullDelayMs + 'ms');
+    player.style.setProperty('--amp', v.amplitude.toFixed(3));
+    player.style.setProperty('--breath-dur', v.breathDurS.toFixed(2) + 's');
+    player.style.setProperty('--blink-d', v.blinkDelayS.toFixed(2) + 's');
+    player.style.setProperty('--blink-dur', v.blinkDurS.toFixed(2) + 's');
+  });
+
+  els.heroArenaHost.innerHTML = '';
+  els.heroArenaHost.appendChild(clone);
+  applyCharacterPack(selectedCharacterPack());
+
+  if (els.heroPackPills) {
+    els.heroPackPills.querySelectorAll('[data-hero-pack]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const chosen = normalizeCharacterPack(btn.dataset.heroPack);
+        packInputs().forEach((input) => { input.checked = input.value === chosen; });
+        applyCharacterPack(chosen, { animateHero: true });
+        updatePackHint();
+        saveSetupDraft();
+        if (chosen === 'personalizados') {
+          switchSetupTab('ia');
+          if (els.matchRulesDetails) els.matchRulesDetails.open = true;
+          if (els.customPackPanel) {
+            els.customPackPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }
+      });
+    });
+  }
+}
+
+function initSetupTabsAndSummaries() {
+  if (els.setupTabs) {
+    const tabButtons = Array.from(els.setupTabs.querySelectorAll('[data-setup-tab]'));
+    tabButtons.forEach((btn, idx) => {
+      btn.addEventListener('click', () => switchSetupTab(btn.dataset.setupTab));
+      btn.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+        event.preventDefault();
+        const nextIdx = (idx + (event.key === 'ArrowRight' ? 1 : -1) + tabButtons.length) % tabButtons.length;
+        tabButtons[nextIdx].focus();
+        switchSetupTab(tabButtons[nextIdx].dataset.setupTab);
+      });
+    });
+  }
+  if (els.bankEditRulesBtn) {
+    els.bankEditRulesBtn.addEventListener('click', () => {
+      switchSetupTab('ia');
+      if (els.matchRulesDetails) {
+        els.matchRulesDetails.open = true;
+        els.matchRulesDetails.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }
+  if (els.bankImportShortcutBtn) {
+    els.bankImportShortcutBtn.addEventListener('click', () => {
+      switchSetupTab('planilhas');
+      if (els.setupTabs) els.setupTabs.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+  switchSetupTab(navigator.onLine ? 'ia' : 'bancos');
+  updateRulesSummaryPills();
 }
 
 function setupDraftPersistence() {
@@ -5045,10 +5250,10 @@ function setupDraftPersistence() {
    els.modeDifferentInput, els.modeSameInput,
    els.explanationOffInput, els.explanationOnInput].filter(Boolean).forEach((field) => {
     field.addEventListener('input', () => {
-      saveSetupDraft(); updateQuestionModeHint(); updateExplanationHint(); updateDifficultyHint();
+      saveSetupDraft(); updateQuestionModeHint(); updateExplanationHint(); updateDifficultyHint(); updateRulesSummaryPills();
     });
     field.addEventListener('change', () => {
-      saveSetupDraft(); updateQuestionModeHint(); updateExplanationHint(); updateDifficultyHint();
+      saveSetupDraft(); updateQuestionModeHint(); updateExplanationHint(); updateDifficultyHint(); updateRulesSummaryPills();
     });
   });
   /* Chips de dificuldade: qualquer combinação, mínimo 1. Tentar
@@ -5062,15 +5267,17 @@ function setupDraftPersistence() {
           'Pelo menos um nível precisa ficar marcado — mantive “' +
           DIFFICULTY_LABELS[entry[0]] + '”. Marque outro nível antes de desmarcar este.');
         saveSetupDraft();
+        updateRulesSummaryPills();
         return;
       }
       updateDifficultyHint();
+      updateRulesSummaryPills();
       saveSetupDraft();
     });
   });
   packInputs().forEach((input) => {
     input.addEventListener('change', () => {
-      applyCharacterPack(selectedCharacterPack());
+      applyCharacterPack(selectedCharacterPack(), { animateHero: true });
       updatePackHint();
       saveSetupDraft();
     });
@@ -5080,6 +5287,7 @@ function setupDraftPersistence() {
   updateExplanationHint();
   updateDifficultyHint();
   updatePackHint();
+  updateRulesSummaryPills();
   window.addEventListener('pagehide', saveSetupDraft);
 }
 
@@ -7512,9 +7720,10 @@ if (els.openDefaultSheetBtn) {
   });
 }
 els.demoBtn.addEventListener('click', startDemo);
+if (els.heroQuickDemoBtn) els.heroQuickDemoBtn.addEventListener('click', startDemo);
 els.aiAlertBankBtn.addEventListener('click', () => {
   hideAiAlert();
-  els.bankCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  openBanksTabAndScroll();
 });
 els.aiAlertCloseBtn.addEventListener('click', () => {
   hideAiAlert();
@@ -7999,6 +8208,8 @@ els.profileCancelEditBtn.addEventListener('click', () => {
 
 
 setupDraftPersistence();
+initHeroArenaPreview();
+initSetupTabsAndSummaries();
 renderIdeas();
 setupCreateSheetLink();
 setupUploadDropZone();

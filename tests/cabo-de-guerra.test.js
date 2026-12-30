@@ -94,6 +94,15 @@ test('Consistência de versão do PWA entre HTML, CSS, JS e Service Worker', () 
       `Elemento $('${id}') referenciado em app.js não existe no index.html`
     );
   }
+
+  // Verifica abas da tela inicial e seletor rápido de pacotes no Hero 2.5D
+  for (const tab of ['ia', 'bancos', 'planilhas', 'ajuda']) {
+    assert.ok(html.includes(`data-setup-tab="${tab}"`), `Botão da aba ${tab} deve existir`);
+    assert.ok(html.includes(`data-tab-panel="${tab}"`), `Painel da aba ${tab} deve existir`);
+  }
+  for (const pack of pure.CHARACTER_PACKS) {
+    assert.ok(html.includes(`data-hero-pack="${pack.id}"`), `Pílula do pacote ${pack.id} deve existir no Hero`);
+  }
 });
 
 test('Teclado dividido de sala de aula mapeia Azul, Vermelho e Professor sem conflito', () => {
